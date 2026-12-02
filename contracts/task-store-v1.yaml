@@ -1,0 +1,116 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-02'
+  author: PAIML Engineering
+  description: Task store - add, done and list over an ordered list of tasks with stable ids
+  references:
+  - src/lib.rs (Store::add, Store::done, Store::load, Store::save)
+equations:
+  add_task:
+    formula: add(S, text) = S ++ [(max_id(S) + 1, trim(text), false)] when trim(text) is not empty
+    domain: S a task list, text a string
+    codomain: S' a task list, plus the new id
+    invariants:
+    - ids in S' are unique
+    - the new id is greater than every id in S
+    - an empty or blank text is rejected and S is unchanged
+    lean_theorem: Theorems.TaskStore.Add
+  mark_done:
+    formula: done(S, id) = S with the task whose id is id set to done
+    domain: S a task list, id a u32
+    codomain: S' a task list
+    invariants:
+    - an id that is not in S is rejected and S is unchanged
+    - done is idempotent, marking a done task done again changes nothing
+    - only the done flag of the named task changes
+    lean_theorem: Theorems.TaskStore.Done
+  persist:
+    formula: load(save(S)) = S
+    domain: S a task list, a writable path
+    codomain: S' a task list
+    invariants:
+    - a save followed by a load returns an equal store
+    - a missing file loads as the empty store
+proof_obligations:
+- id: TS-INV-001
+  type: invariant
+  property: Ids are unique and strictly increase in insertion order
+  formal: forall i < j. S[i].id < S[j].id
+  applies_to: add_task
+- id: TS-PRE-002
+  type: precondition
+  property: A blank task text is rejected and leaves the store unchanged
+  formal: trim(text) = "" implies add(S, text) = Err and S' = S
+  applies_to: add_task
+- id: TS-PRE-003
+  type: precondition
+  property: An unknown id is rejected and leaves the store unchanged
+  formal: not exists t in S. t.id = id implies done(S, id) = Err and S' = S
+  applies_to: mark_done
+- id: TS-IDM-004
+  type: idempotency
+  property: Marking a task done twice equals marking it done once
+  formal: done(done(S, id), id) = done(S, id)
+  applies_to: mark_done
+- id: TS-ORD-005
+  type: ordering
+  property: List order is insertion order
+  formal: list(S).map(t -> t.text) = insertion order of the add calls
+  applies_to: add_task
+- id: TS-RTT-006
+  type: roundtrip
+  property: Save then load returns an equal store
+  formal: load(save(S)) = S
+  applies_to: persist
+falsification_tests:
+- id: FALSIFY-TS-001
+  rule: Ids are unique and strictly increase
+  prediction: ten adds give ids 1..10 in order
+  test: tests/contract.rs falsify_ts_001
+  if_fails: Two tasks share an id, so done would mark the wrong one
+- id: FALSIFY-TS-002
+  rule: Blank text rejected
+  prediction: add of blank text returns EmptyText and the store is unchanged
+  test: tests/contract.rs falsify_ts_002
+  if_fails: Empty tasks reach the file
+- id: FALSIFY-TS-003
+  rule: Unknown id rejected
+  prediction: done of an unknown id returns NotFound and the store is unchanged
+  test: tests/contract.rs falsify_ts_003
+  if_fails: done silently succeeds on a task that does not exist
+- id: FALSIFY-TS-004
+  rule: Done is idempotent
+  prediction: done twice equals done once
+  test: tests/contract.rs falsify_ts_004
+  if_fails: A second done changes the store
+- id: FALSIFY-TS-005
+  rule: List order is insertion order
+  prediction: list prints tasks in the order they were added
+  test: tests/contract.rs falsify_ts_005
+  if_fails: Tasks are reordered
+- id: FALSIFY-TS-006
+  rule: Save then load round trip
+  prediction: load(save(S)) equals S
+  test: tests/contract.rs falsify_ts_006
+  if_fails: The JSON file loses or changes a task
+qa_gate:
+  id: F-TS-001
+  name: Task Store Contract
+  description: Task store quality gate
+  checks:
+  - unique_ids
+  - blank_text_rejected
+  - unknown_id_rejected
+  - done_idempotent
+  - order
+  - round_trip
+  pass_criteria: All 6 falsification tests pass and pv validate is clean
+  falsification: Reuse an id in Store::add to break FALSIFY-TS-001
+verification_summary:
+  total_obligations: 6
+  l2_property_tested: 6
+  l3_kani_proved: 0
+  l4_lean_proved: 0
+  l4_sorry_count: 0
+  l4_not_applicable: 0

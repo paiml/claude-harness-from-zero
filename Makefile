@@ -10,6 +10,7 @@ check:
 	cargo fmt --all -- --check
 	cargo clippy --all-targets -- -D warnings
 	cargo test
+	sh scripts/receipt.sh
 
 # Run Claude Code in a throwaway git worktree, so a bad session cannot touch your checkout.
 #   make claude-worktree NAME=try-it

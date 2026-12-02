@@ -13,3 +13,4 @@ the tests and the skills, which load on demand.
 - No `unwrap()` in `src/`. Return `tasks::Error`.
 - Keep functions small; the quality tools grade them.
 - The quality gate is `pmat comply`; `make gate` runs it with the 100 percent coverage check. Run it before a pull request.
+- Behaviour of the task store is stated in `contracts/task-store-v1.yaml`. Change the contract first, then the code. No receipt, not done: `sh scripts/receipt.sh` must print RECEIPT OK.

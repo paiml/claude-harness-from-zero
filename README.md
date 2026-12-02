@@ -26,6 +26,7 @@ git diff L05 L06     # what one layer adds
 | L05 | PreToolUse hook that refuses banned commands | `.claude/hooks/` |
 | L06 | Stop hook: not done until tests are green | `.claude/hooks/` |
 | L07 | Coverage gate (pmat comply, 100 percent) | `scripts/coverage-gate.sh` |
+| L08 | Receipts: provable contracts, no receipt means not done | `contracts/` |
 
 Run the checks with `make check`.
 
@@ -78,3 +79,10 @@ tasks done 1
 ## License
 
 MIT. See `LICENSE`.
+
+## Receipts (L08)
+
+"No receipt, not done." `contracts/task-store-v1.yaml` states what the task store promises as a provable contract
+(validated with `pv validate`). `scripts/receipt.sh` prints `RECEIPT OK` only when the contract validates, every
+falsification test in it has a Rust test of that name in `tests/contract.rs`, and those tests pass. The Stop hook now
+requires the receipt as well as green tests, so Claude cannot finish without one. `make check` runs it too.
