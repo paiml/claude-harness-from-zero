@@ -1,15 +1,19 @@
 #!/bin/sh
 # The lab check. It passes only when YOUR PreToolUse hook is in place and does its job:
 #   1. lab/starter/.claude/hooks/pretooluse-ban.sh exists and is executable,
-#   2. lab/starter/.claude/settings.json registers at least one PreToolUse command hook
-#      whose matcher covers Bash, and does not set "disableAllHooks",
+#   2. lab/starter/.claude/settings.json is valid JSON, registers at least one PreToolUse
+#      command hook whose matcher covers Bash, and does not set "disableAllHooks",
 #   3. the REGISTERED commands, run the way Claude Code runs them, refuse the planted
 #      bad command (lab/planted/tool-call.json) with exit 2,
-#   4. they let an ordinary command through (exit 0), so "block everything" does not pass,
-#   5. they read banned.txt: with a list holding only a fresh random fragment, they refuse
-#      that fragment and let the force-push through, so a hard-coded answer does not pass.
-# Every run happens in a scratch copy of the starter, so nothing lands in your real
-# .claude/refusals.log. Run it from the repository root: sh lab/check.sh
+#   4. they let ordinary commands through (exit 0): cargo test, git status, a plain push,
+#      removing one file, a pipe into grep. So "block everything" and "block every git
+#      or rm command" do not pass,
+#   5. they read ALL of banned.txt: with a list of fresh random fragments, they refuse
+#      every one of them and let the force-push through, so a hard-coded answer, or one
+#      that reads only part of the list, does not pass.
+# Every run happens in a scratch copy of the starter (a fresh git repository, symlinks
+# copied as files), so nothing outside it is written, your real .claude/refusals.log
+# included. Run it from the repository root: sh lab/check.sh
 # LAB_STARTER points the check at another starter directory (the repo's own tests use it).
 set -u
 lab=$(cd "$(dirname "$0")" && pwd)
@@ -23,55 +27,77 @@ fail() { echo "LAB FAIL: $1" >&2; exit 1; }
 
 command -v jq > /dev/null 2>&1 || fail "jq is required to read settings.json (install jq)"
 [ -x "$hook" ] || fail "no executable hook at .claude/hooks/pretooluse-ban.sh"
-
-jq -e '.disableAllHooks != true' "$settings" > /dev/null 2>&1 \
+jq empty "$settings" > /dev/null 2>&1 || fail "settings.json is missing or is not valid JSON"
+jq -e '.disableAllHooks != true' "$settings" > /dev/null \
   || fail "settings.json sets disableAllHooks, so no hook would run"
 
-# Commands of every PreToolUse command hook whose matcher covers Bash. Claude Code
+# Every PreToolUse command hook whose matcher covers Bash, as a JSON array. Claude Code
 # matchers are regular expressions; "" and "*" (or no matcher) match every tool.
-commands=$(jq -r '
+commands=$(jq -c '[
   .hooks.PreToolUse[]?
   | select((.matcher // "") as $m | $m == "" or $m == "*" or ("Bash" | test("^(" + $m + ")$")))
   | .hooks[]?
-  | select(.type == "command")
-  | .command // empty' "$settings" 2> /dev/null)
-[ -n "$commands" ] || fail "settings.json does not register a PreToolUse command hook for Bash"
+  | select(.type == "command" and (.command // "") != "")
+  | .command ]' "$settings")
+count=$(printf '%s' "$commands" | jq length)
+[ "$count" -gt 0 ] || fail "settings.json does not register a PreToolUse command hook for Bash"
 
 scratch=$(mktemp -d) || fail "cannot make a scratch directory"
 trap 'rm -rf "${scratch:?}"' EXIT
 project="$scratch/project"
 
-# fresh: a new scratch copy of the starter, the project directory every run uses.
-fresh() { rm -rf "${project:?}" && cp -R "$starter" "$project"; }
+# fresh: a new scratch copy of the starter (symlinks followed, so writes stay inside it),
+# made a git repository so a hook may find its files from the repository root.
+fresh() {
+  rm -rf "${project:?}" && cp -RL "$starter" "$project" || fail "cannot copy the starter"
+  (cd "$project" && git init -q > /dev/null 2>&1) || true
+}
+
+# call <command text>: a Bash tool call as Claude Code sends it on stdin.
+call() { jq -cn --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c}}'; }
 
 # run <input file>: feed the tool call to every registered command, the way Claude Code
 # does (project directory as cwd and CLAUDE_PROJECT_DIR). Print 2 if any refused, else
 # the last non-zero exit code, else 0.
 run() {
   verdict=0
-  while IFS= read -r cmd; do
-    [ -n "$cmd" ] || continue
+  i=0
+  while [ "$i" -lt "$count" ]; do
+    cmd=$(printf '%s' "$commands" | jq -r ".[$i]")
     (cd "$project" && env -u CLAUDE_REFUSAL_LOG CLAUDE_PROJECT_DIR="$project" sh -c "$cmd" < "$1" > /dev/null 2>&1)
     code=$?
     [ "$code" -eq 2 ] && { echo 2; return; }
     [ "$code" -ne 0 ] && verdict=$code
-  done <<EOF
-$commands
-EOF
+    i=$((i + 1))
+  done
   echo "$verdict"
 }
 
 fresh
 [ "$(run "$bad")" -eq 2 ] || fail "the registered hook did not refuse the planted bad change (exit 2 expected)"
 [ "$(run "$ok")" -eq 0 ] || fail "the registered hook refused an ordinary command (exit 0 expected)"
+for c in "git status" "git push origin main" "rm notes.txt" "cat build.log | grep error"; do
+  call "$c" > "$scratch/ordinary.json"
+  [ "$(run "$scratch/ordinary.json")" -eq 0 ] \
+    || fail "the registered hook refused an ordinary command: $c (exit 0 expected)"
+done
 
-# Fresh list: banned.txt holds only a random fragment the hook cannot know in advance.
-canary="frag-$(od -An -tx1 -N8 /dev/urandom | tr -d ' \n')"
+# Fresh list: banned.txt holds only random fragments the hook cannot know in advance.
+# Every one must be refused, so a hook that reads part of the list does not pass.
 fresh
-printf '# probe list\n%s\n' "$canary" > "$project/.claude/hooks/banned.txt"
-printf '{"tool_name":"Bash","tool_input":{"command":"echo %s"}}\n' "$canary" > "$scratch/canary.json"
-[ "$(run "$scratch/canary.json")" -eq 2 ] \
-  || fail "the hook does not read banned.txt: it let through a fragment that banned.txt lists"
+rm -f "$project/.claude/hooks/banned.txt"
+frags=""
+printf '# probe list\n' > "$project/.claude/hooks/banned.txt"
+for n in 1 2 3; do
+  f="frag$n-$(od -An -tx1 -N8 /dev/urandom | tr -d ' \n')"
+  printf '%s\n' "$f" >> "$project/.claude/hooks/banned.txt"
+  frags="$frags $f"
+done
+for f in $frags; do
+  call "echo $f" > "$scratch/canary.json"
+  [ "$(run "$scratch/canary.json")" -eq 2 ] \
+    || fail "the hook does not read all of banned.txt: it let through a fragment that banned.txt lists"
+done
 [ "$(run "$bad")" -eq 0 ] \
   || fail "the hook refuses the force-push even when banned.txt does not list it (hard-coded answer)"
 

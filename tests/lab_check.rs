@@ -196,7 +196,10 @@ fn a_hook_that_blocks_everything_fails() {
 #[test]
 fn a_hook_that_hard_codes_the_answer_fails() {
     let hook = "#!/bin/sh\ncase $(cat) in *'git push --force'*) exit 2 ;; esac\nexit 0\n";
-    assert_fails(check(Some(hook), &standard()), "does not read banned.txt");
+    assert_fails(
+        check(Some(hook), &standard()),
+        "does not read all of banned.txt",
+    );
 }
 
 #[test]
@@ -230,4 +233,67 @@ fn the_check_leaves_the_real_refusal_log_alone_even_with_the_log_variable_set() 
     assert!(out.status.success(), "{out:?}");
     assert_eq!(fs::read_to_string(&real).unwrap_or_default(), before);
     assert!(!dir.path().join(".claude/refusals.log").exists());
+}
+
+// ---- round two: partial lists, over-blocking, git root, symlinks, multi-line, bad JSON
+
+#[test]
+fn a_hook_that_reads_only_the_first_entry_fails() {
+    let hook = "#!/bin/sh\ninput=$(cat)\n\
+        first=$(grep -v '^#' \"$CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt\" | head -n 1)\n\
+        case $input in *\"$first\"*) exit 2 ;; esac\nexit 0\n";
+    assert_fails(
+        check(Some(hook), &standard()),
+        "does not read all of banned.txt",
+    );
+}
+
+#[test]
+fn a_hook_that_blocks_every_git_command_fails() {
+    let hook = "#!/bin/sh\ninput=$(cat)\n\
+        while IFS= read -r line; do\n\
+        case $line in '#'*|'') continue ;; esac\n\
+        w=${line%% *}\n\
+        case $input in *\"$w\"*) exit 2 ;; esac\n\
+        done < \"$CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt\"\nexit 0\n";
+    assert_fails(
+        check(Some(hook), &standard()),
+        "refused an ordinary command: git status",
+    );
+}
+
+#[test]
+fn a_hook_that_finds_banned_txt_from_the_git_root_passes() {
+    let hook = reference_hook().replace(
+        r#""$dir/banned.txt""#,
+        r#""$(git rev-parse --show-toplevel)/.claude/hooks/banned.txt""#,
+    );
+    assert!(hook.contains("git rev-parse --show-toplevel"));
+    assert_passes(check(Some(&hook), &standard()));
+}
+
+#[test]
+fn a_multi_line_registered_command_passes() {
+    let cmd = format!("if true; then\n{HOOK_CMD}\nfi");
+    assert_passes(check(Some(&reference_hook()), &registered("Bash", &cmd)));
+}
+
+#[test]
+fn a_symlinked_banned_txt_is_never_overwritten() {
+    let outside = tempfile::tempdir().unwrap();
+    let real_list = outside.path().join("banned.txt");
+    fs::copy("lab/starter/.claude/hooks/banned.txt", &real_list).unwrap();
+    let before = fs::read_to_string(&real_list).unwrap();
+    let result = check_with(Some(&reference_hook()), &standard(), |root| {
+        let link = root.join(".claude/hooks/banned.txt");
+        fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&real_list, &link).unwrap();
+    });
+    assert_passes(result);
+    assert_eq!(fs::read_to_string(&real_list).unwrap(), before);
+}
+
+#[test]
+fn invalid_settings_json_fails_with_its_own_reason() {
+    assert_fails(check(Some(&reference_hook()), "{"), "not valid JSON");
 }

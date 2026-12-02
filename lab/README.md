@@ -32,13 +32,16 @@ that the harness should refuse. Your job is to add the gate and make the check p
   Claude Code);
 - the command you REGISTERED, run the way Claude Code runs it (your project directory as the
   working directory and `CLAUDE_PROJECT_DIR`), refuses the planted bad change with exit 2;
-- it lets the ordinary `cargo test` call through with exit 0;
-- it reads `banned.txt`: given a list with only a fresh random fragment, it refuses that
-  fragment and lets the force-push through.
+- it lets ordinary commands through with exit 0: `cargo test`, `git status`, a plain
+  `git push`, removing one file, and a pipe into `grep`;
+- it reads ALL of `banned.txt`: given a list of fresh random fragments, it refuses every one
+  and lets the force-push through.
 
-These fail the check: a hook that blocks everything, one that allows everything, one that is
-not registered, one registered for another tool, a registered command that only names the hook
-or points at a different file, `disableAllHooks`, and a hook that hard-codes the force-push.
-The check runs everything in a scratch copy of the starter, so it never writes your real
-refusal log. `tests/lab_check.rs` proves each of those wrong answers fails and the right ones
+These fail the check: a hook that blocks everything, one that blocks every `git` or `rm`
+command, one that allows everything, one that is not registered, one registered for another
+tool, a registered command that only names the hook or points at a different file,
+`disableAllHooks`, invalid JSON, a hook that hard-codes the force-push, and one that reads only
+part of the list. The check runs everything in a scratch copy of the starter (a fresh git
+repository, symlinks copied as files), so it never writes outside it, your real refusal log
+included. `tests/lab_check.rs` proves each of those wrong answers fails and the right ones
 pass. You need `jq` installed.
