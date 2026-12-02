@@ -96,3 +96,11 @@ requires the receipt as well as green tests, so Claude cannot finish without one
 `lab/` holds the lab for this course: a harness without its PreToolUse gate, a planted bad command, and a check
 that passes only when you add a gate that refuses it. Read `lab/README.md`. `TEAM-ROLLOUT.md` is the checklist for
 moving the harness to a team.
+
+## Known gaps
+
+- Tags L07 to L12 measure 98.86 percent line coverage, not 100 percent. The one line
+  not run is in `Store::save`, in the serialization error path. Tag L07 has the same
+  gap, so `make gate` fails at those tags. Commit L12.1 on `main` reaches 100 percent
+  by routing the error mapping through one shared function. The tags themselves are
+  not moved.
