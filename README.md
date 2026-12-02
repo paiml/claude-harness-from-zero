@@ -30,6 +30,7 @@ git diff L05 L06     # what one layer adds
 | L09 | Skill: add a feature test first | `.claude/skills/add-feature-test-first/` |
 | L10 | Subagent: narrow-scope reviewer | `.claude/agents/reviewer.md` |
 | L11 | Measurement: refusals, reverts and rework | `scripts/measure.sh` |
+| L12 | Team rollout checklist, and a lab | `TEAM-ROLLOUT.md`, `lab/` |
 
 Run the checks with `make check`.
 
@@ -89,3 +90,9 @@ MIT. See `LICENSE`.
 (validated with `pv validate`). `scripts/receipt.sh` prints `RECEIPT OK` only when the contract validates, every
 falsification test in it has a Rust test of that name in `tests/contract.rs`, and those tests pass. The Stop hook now
 requires the receipt as well as green tests, so Claude cannot finish without one. `make check` runs it too.
+
+## Lab and team rollout (L12)
+
+`lab/` holds the lab for this course: a harness without its PreToolUse gate, a planted bad command, and a check
+that passes only when you add a gate that refuses it. Read `lab/README.md`. `TEAM-ROLLOUT.md` is the checklist for
+moving the harness to a team.
