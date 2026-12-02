@@ -334,3 +334,50 @@ fn a_hook_that_stops_at_the_first_blank_line_fails() {
         "does not read all of banned.txt",
     );
 }
+
+// ---- round four: fragment shapes, other git commands, string flags, blank lines
+
+#[test]
+fn a_hook_that_hard_codes_the_shipped_list_and_a_fragment_shape_fails() {
+    let hook = "#!/bin/sh\ncase $(cat) in\n\
+        *'git push --force'*|*'git push -f'*|*'git reset --hard'*|*--no-verify*|*'rm -rf'*|*'| sh'*|*'| bash'*) exit 2 ;;\n\
+        *frag[0-9]*-*) exit 2 ;;\nesac\nexit 0\n";
+    assert_fails(
+        check(Some(hook), &standard()),
+        "does not read all of banned.txt",
+    );
+}
+
+#[test]
+fn a_hook_that_blocks_other_git_commands_fails() {
+    let hook = reference_hook().replacen(
+        "input=$(cat)\n",
+        "input=$(cat)\ncase $input in *'git commit'*) exit 2 ;; esac\n",
+        1,
+    );
+    assert!(hook.contains("*'git commit'*) exit 2"));
+    assert_fails(
+        check(Some(&hook), &standard()),
+        "refused an ordinary command: git commit -m wip",
+    );
+}
+
+#[test]
+fn disable_all_hooks_as_a_string_fails() {
+    let mut settings: serde_json::Value = serde_json::from_str(&standard()).unwrap();
+    settings["disableAllHooks"] = serde_json::Value::String("true".into());
+    assert_fails(
+        check(Some(&reference_hook()), &settings.to_string()),
+        "disableAllHooks",
+    );
+}
+
+#[test]
+fn a_hook_that_treats_a_blank_line_as_a_fragment_fails_with_that_reason() {
+    let hook = "#!/bin/sh\ninput=$(cat)\n\
+        while IFS= read -r b; do\n\
+        case $b in '#'*) continue ;; esac\n\
+        case $input in *\"$b\"*) exit 2 ;; esac\n\
+        done < \"$CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt\"\nexit 0\n";
+    assert_fails(check(Some(hook), &standard()), "a blank line in banned.txt");
+}

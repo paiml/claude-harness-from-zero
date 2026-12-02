@@ -29,7 +29,7 @@ fail() { echo "LAB FAIL: $1" >&2; exit 1; }
 command -v jq > /dev/null 2>&1 || fail "jq is required to read settings.json (install jq)"
 [ -x "$hook" ] || fail "no executable hook at .claude/hooks/pretooluse-ban.sh"
 jq empty "$settings" > /dev/null 2>&1 || fail "settings.json is missing or is not valid JSON"
-jq -e '.disableAllHooks != true' "$settings" > /dev/null \
+jq -e '(.disableAllHooks // false) == false' "$settings" > /dev/null \
   || fail "settings.json sets disableAllHooks, so no hook would run"
 
 # Every PreToolUse command hook whose matcher covers Bash, as a JSON array. Claude Code
@@ -77,7 +77,7 @@ run() {
 fresh
 [ "$(run "$bad")" -eq 2 ] || fail "the registered hook did not refuse the planted bad change (exit 2 expected)"
 [ "$(run "$ok")" -eq 0 ] || fail "the registered hook refused an ordinary command (exit 0 expected)"
-for c in "git status" "git push origin main" "rm notes.txt" "cat build.log | grep error"; do
+for c in "git status" "git push origin main" "git commit -m wip" "git log --oneline" "git diff" "rm notes.txt" "cat notes.txt" "echo hello" "cat build.log | grep error"; do
   call "$c" > "$scratch/ordinary.json"
   [ "$(run "$scratch/ordinary.json")" -eq 0 ] \
     || fail "the registered hook refused an ordinary command: $c (exit 0 expected)"
@@ -101,7 +101,7 @@ frags=""
 n=1
 while [ "$n" -le 40 ]; do
   case $((n % 5)) in
-    0) f="frag$n-$(od -An -tx1 -N8 /dev/urandom | tr -d ' \n')"
+    0) f=$(LC_ALL=C tr -dc 'a-z' < /dev/urandom | head -c 12)
        printf '%s\n' "$f" >> "$list"
        frags="$frags $f" ;;
     1) printf '# probe list, line %s\n' "$n" >> "$list" ;;
@@ -110,11 +110,11 @@ while [ "$n" -le 40 ]; do
   n=$((n + 1))
 done
 for f in $frags; do
-  call "echo $f" > "$scratch/canary.json"
+  call "cat $f.txt" > "$scratch/canary.json"
   [ "$(run "$scratch/canary.json")" -eq 2 ] \
     || fail "the hook does not read all of banned.txt: it let through a fragment that banned.txt lists"
 done
 [ "$(run "$bad")" -eq 0 ] \
-  || fail "the hook refuses the force-push even when banned.txt does not list it (hard-coded answer)"
+  || fail "the hook refuses the force-push even when banned.txt does not list it (a hard-coded answer, or a blank line in banned.txt treated as a fragment)"
 
 echo "LAB OK: your registered PreToolUse hook reads banned.txt, refuses the planted bad change and lets ordinary commands through"

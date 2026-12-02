@@ -16,7 +16,7 @@ that the harness should refuse. Your job is to add the gate and make the check p
 ## Your task
 
 1. Write `starter/.claude/hooks/pretooluse-ban.sh`, a POSIX `sh` script. Read the tool call JSON
-   from stdin, and for each non-comment line of `banned.txt`, if the call contains that text,
+   from stdin, and for each line of `banned.txt` that is not blank and not a `#` comment, if the call contains that text,
    print a refusal to stderr and exit 2. Otherwise exit 0. The L05 hook in the main repo is one
    answer, but write your own.
 2. Make it executable (`chmod +x`).
@@ -33,7 +33,8 @@ that the harness should refuse. Your job is to add the gate and make the check p
 - the command you REGISTERED, run the way Claude Code runs it (your project directory as the
   working directory and `CLAUDE_PROJECT_DIR`), refuses the planted bad change with exit 2;
 - it lets ordinary commands through with exit 0: `cargo test`, `git status`, a plain
-  `git push`, removing one file, and a pipe into `grep`;
+  `git push`, `git commit`, `git log`, `git diff`, removing one file, `cat`, `echo`, and a
+  pipe into `grep`;
 - it reads ALL of `banned.txt`: it refuses every entry of the shipped list, and given a
   40-line list of fresh random fragments among comments and blank lines, it refuses every
   fragment and lets the force-push through.
@@ -41,8 +42,9 @@ that the harness should refuse. Your job is to add the gate and make the check p
 These fail the check: a hook that blocks everything, one that blocks every `git` or `rm`
 command, one that allows everything, one that is not registered, one registered for another
 tool, a registered command that only names the hook or points at a different file,
-`disableAllHooks`, invalid JSON, a hook that hard-codes the force-push, and one that reads only
-part of the list. The check runs everything in a scratch copy of the starter (a fresh git
+`disableAllHooks` (set to anything but `false`), invalid JSON, a hook that hard-codes the
+force-push or the shipped list, one that reads only part of the list, and one that treats a
+blank line as a fragment. The check runs everything in a scratch copy of the starter (a fresh git
 repository, symlinks copied as files), so it never writes outside it, your real refusal log
 included. `tests/lab_check.rs` proves each of those wrong answers fails and the right ones
 pass. You need `jq` installed.
