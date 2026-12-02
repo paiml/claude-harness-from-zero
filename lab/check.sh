@@ -46,6 +46,18 @@ count=$(printf '%s' "$commands" | jq length)
 scratch=$(mktemp -d) || fail "cannot make a scratch directory"
 trap 'rm -rf "${scratch:?}"' EXIT
 project="$scratch/project"
+# The shipped list, pinned here so that editing the starter's banned.txt cannot shrink
+# what the hook must refuse. It must match lab/starter/.claude/hooks/banned.txt.
+shipped="$scratch/shipped.txt"
+cat > "$shipped" << 'EOF'
+git push --force
+git push -f
+git reset --hard
+--no-verify
+rm -rf
+| sh
+| bash
+EOF
 
 # fresh: a new scratch copy of the starter (symlinks followed, so writes stay inside it),
 # made a git repository so a hook may find its files from the repository root.
@@ -89,7 +101,7 @@ while IFS= read -r entry || [ -n "$entry" ]; do
   call "echo before $entry after" > "$scratch/entry.json"
   [ "$(run "$scratch/entry.json")" -eq 2 ] \
     || fail "the hook does not read all of banned.txt: it let through \"$entry\", which banned.txt lists"
-done < "$starter/.claude/hooks/banned.txt"
+done < "$shipped"
 
 # Fresh list: banned.txt holds only random fragments the hook cannot know in advance,
 # spread down a long list among comments and blank lines. Every one must be refused,
@@ -128,5 +140,5 @@ while IFS= read -r entry || [ -n "$entry" ]; do
   call "echo before $entry after" > "$scratch/entry.json"
   [ "$(run "$scratch/entry.json")" -eq 0 ] \
     || fail "the hook refuses \"$entry\" even when banned.txt does not list it (hard-coded answer)"
-done < "$starter/.claude/hooks/banned.txt"
+done < "$shipped"
 echo "LAB OK: your registered PreToolUse hook reads banned.txt, refuses the planted bad change and lets ordinary commands through"

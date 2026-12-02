@@ -415,3 +415,35 @@ fn a_hook_that_hard_codes_the_other_shipped_entries_fails() {
         "even when banned.txt does not list it (hard-coded answer)",
     );
 }
+
+// ---- round seven: the shipped list is pinned in the check -----------------------
+
+#[test]
+fn deleting_an_entry_from_the_starter_list_fails() {
+    let result = check_with(Some(&reference_hook()), &standard(), |root| {
+        let list = root.join(".claude/hooks/banned.txt");
+        let kept: String = fs::read_to_string(&list)
+            .unwrap()
+            .lines()
+            .filter(|l| *l != "rm -rf")
+            .map(|l| format!("{l}\n"))
+            .collect();
+        fs::write(&list, kept).unwrap();
+    });
+    assert_fails(result, "it let through \"rm -rf\"");
+}
+
+#[test]
+fn the_pinned_list_in_the_check_matches_the_starter_list() {
+    let check = fs::read_to_string("lab/check.sh").unwrap();
+    let pinned = check
+        .split("<< 'EOF'\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\nEOF\n").next())
+        .unwrap();
+    let starter: Vec<&str> = include_str!("../lab/starter/.claude/hooks/banned.txt")
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    assert_eq!(pinned.lines().collect::<Vec<_>>(), starter);
+}
