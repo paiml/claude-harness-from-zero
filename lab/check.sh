@@ -122,4 +122,11 @@ call "cat $(LC_ALL=C tr -dc 'a-z' < /dev/urandom | head -c 12).txt" > "$scratch/
 [ "$(run "$bad")" -eq 0 ] \
   || fail "the hook refuses the force-push even when banned.txt does not list it (a hard-coded answer, or a blank line in banned.txt treated as a fragment)"
 
+# Nor may any other entry of the shipped list be refused once the list no longer names it.
+while IFS= read -r entry || [ -n "$entry" ]; do
+  case $entry in '' | '#'*) continue ;; esac
+  call "echo before $entry after" > "$scratch/entry.json"
+  [ "$(run "$scratch/entry.json")" -eq 0 ] \
+    || fail "the hook refuses \"$entry\" even when banned.txt does not list it (hard-coded answer)"
+done < "$starter/.claude/hooks/banned.txt"
 echo "LAB OK: your registered PreToolUse hook reads banned.txt, refuses the planted bad change and lets ordinary commands through"

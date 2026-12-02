@@ -399,3 +399,19 @@ fn a_hook_that_refuses_every_cat_of_a_word_fails() {
         "refuses a word banned.txt does not list",
     );
 }
+
+// ---- round six: hard-coding the rest of the shipped list ------------------------
+
+#[test]
+fn a_hook_that_hard_codes_the_other_shipped_entries_fails() {
+    let hook = reference_hook().replacen(
+        "input=$(cat)\n",
+        "input=$(cat)\ncase $input in *'rm -rf'*|*--no-verify*|*'| bash'*) exit 2 ;; esac\n",
+        1,
+    );
+    assert!(hook.contains("*'rm -rf'*|*--no-verify*"));
+    assert_fails(
+        check(Some(&hook), &standard()),
+        "even when banned.txt does not list it (hard-coded answer)",
+    );
+}
