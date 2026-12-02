@@ -12,3 +12,4 @@ the tests and the skills, which load on demand.
 - Every change comes with a test. Tests live in `tests/`.
 - No `unwrap()` in `src/`. Return `tasks::Error`.
 - Keep functions small; the quality tools grade them.
+- The quality gate is `pmat comply`; `make gate` runs it with the 100 percent coverage check. Run it before a pull request.

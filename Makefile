@@ -1,7 +1,10 @@
 NAME ?= scratch
 WT   ?= ../tasks-claude-$(NAME)
 
-.PHONY: check claude-worktree claude-worktree-clean
+.PHONY: gate check claude-worktree claude-worktree-clean
+
+gate: check
+	sh scripts/coverage-gate.sh
 
 check:
 	cargo fmt --all -- --check

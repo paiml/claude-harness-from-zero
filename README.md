@@ -25,6 +25,7 @@ git diff L05 L06     # what one layer adds
 | L04 | Sandbox and worktree | `Makefile` target `claude-worktree`, `docs/SANDBOX.md` |
 | L05 | PreToolUse hook that refuses banned commands | `.claude/hooks/` |
 | L06 | Stop hook: not done until tests are green | `.claude/hooks/` |
+| L07 | Coverage gate (pmat comply, 100 percent) | `scripts/coverage-gate.sh` |
 
 Run the checks with `make check`.
 
@@ -52,3 +53,28 @@ Each refusal is also appended to `.claude/refusals.log`. The test `tests/hook_pr
 `.claude/hooks/stop-tests-green.sh` runs when Claude tries to finish. If `cargo test` is red it exits 2: the stop is
 refused and the failure message goes back to Claude, which has to keep working. "Done" now means "tests are green".
 A caution for your own harness: a Stop hook that can never be satisfied loops forever, so keep its check fast and honest.
+
+## Coverage gate (L07)
+
+`make gate` runs `make check`, then `scripts/coverage-gate.sh`: `pmat comply check` must pass and line coverage must be
+exactly 100 percent. [pmat](https://github.com/paiml/paiml-mcp-agent-toolkit) is the quality toolkit that grades the code
+(`pmat comply`, `pmat query --coverage-gaps`). A gate that can say no is the point: the gate script itself is tested in
+`tests/gate.rs`, including the failing case.
+
+## Install
+
+```
+cargo install --path .
+```
+
+## Usage
+
+```
+tasks add buy milk
+tasks list
+tasks done 1
+```
+
+## License
+
+MIT. See `LICENSE`.

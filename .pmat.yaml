@@ -1,0 +1,15 @@
+# pmat comply settings for this demo repo.
+comply:
+  checks:
+    # CB-1700 and CB-1701 read GitHub branch protection and required status checks.
+    # A course demo keeps main open so learners can fork it and push freely; the code
+    # is gated locally by `make gate` instead.
+    cb-1700:
+      enabled: false
+    cb-1701:
+      enabled: false
+    # CB-1703 demands that any document naming `pmat comply` also state an exact
+    # "N automated checks" count for the whole pmat registry. That count belongs to
+    # pmat, not to this repo, and changes with every pmat release.
+    cb-1703:
+      enabled: false
