@@ -1,13 +1,24 @@
 //! The lab check must be able to fail. Each wrong answer below is one a learner
-//! could hand in; `lab/check.sh` must refuse every one and accept the real answer.
+//! could hand in; `lab/check.sh` must refuse every one and accept every right one.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-const REGISTERED: &str = r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[
-  {"type":"command","command":"\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pretooluse-ban.sh"}]}]}}"#;
+const HOOK_CMD: &str = r#""$CLAUDE_PROJECT_DIR"/.claude/hooks/pretooluse-ban.sh"#;
+
+/// settings.json registering `command` as a PreToolUse hook under `matcher`.
+fn registered(matcher: &str, command: &str) -> String {
+    serde_json::json!({"hooks": {"PreToolUse": [
+        {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
+    ]}})
+    .to_string()
+}
+
+fn standard() -> String {
+    registered("Bash", HOOK_CMD)
+}
 
 /// Build a starter directory with `hook` (None = no hook file) and `settings`.
 fn starter(root: &Path, hook: Option<&str>, settings: &str) {
@@ -26,10 +37,12 @@ fn starter(root: &Path, hook: Option<&str>, settings: &str) {
     }
 }
 
-/// Run the lab check against a starter built from `hook` and `settings`.
-fn check(hook: Option<&str>, settings: &str) -> (bool, String) {
+/// Run the lab check against a starter built from `hook` and `settings`,
+/// after `extra` has had a chance to add files to the starter.
+fn check_with(hook: Option<&str>, settings: &str, extra: impl Fn(&Path)) -> (bool, String) {
     let dir = tempfile::tempdir().unwrap();
     starter(dir.path(), hook, settings);
+    extra(dir.path());
     let out = Command::new("sh")
         .arg("lab/check.sh")
         .env("LAB_STARTER", dir.path())
@@ -40,70 +53,181 @@ fn check(hook: Option<&str>, settings: &str) -> (bool, String) {
     (out.status.success(), text)
 }
 
+fn check(hook: Option<&str>, settings: &str) -> (bool, String) {
+    check_with(hook, settings, |_| {})
+}
+
 fn reference_hook() -> String {
     fs::read_to_string(".claude/hooks/pretooluse-ban.sh").unwrap()
 }
 
+fn assert_fails(result: (bool, String), reason: &str) {
+    let (ok, text) = result;
+    assert!(!ok, "expected LAB FAIL ({reason}), got: {text}");
+    assert!(
+        text.contains(reason),
+        "expected reason {reason:?}, got: {text}"
+    );
+}
+
+fn assert_passes(result: (bool, String)) {
+    let (ok, text) = result;
+    assert!(ok && text.contains("LAB OK"), "{text}");
+}
+
+// ---- right answers pass -------------------------------------------------------
+
 #[test]
 fn the_reference_answer_passes() {
-    let (ok, text) = check(Some(&reference_hook()), REGISTERED);
-    assert!(ok, "{text}");
-    assert!(text.contains("LAB OK"), "{text}");
+    assert_passes(check(Some(&reference_hook()), &standard()));
 }
+
+#[test]
+fn regex_matchers_that_cover_bash_pass() {
+    for m in ["Bash|Edit", "*", "", ".*", "^Bash$"] {
+        assert_passes(check(Some(&reference_hook()), &registered(m, HOOK_CMD)));
+    }
+}
+
+#[test]
+fn a_hook_that_finds_banned_txt_from_the_project_root_passes() {
+    let hook = reference_hook().replace(r#""$dir/banned.txt""#, ".claude/hooks/banned.txt");
+    assert!(hook.contains("done < .claude/hooks/banned.txt"));
+    assert_passes(check(Some(&hook), &standard()));
+}
+
+#[test]
+fn a_hook_that_finds_banned_txt_via_claude_project_dir_passes() {
+    let hook = reference_hook().replace(
+        r#""$dir/banned.txt""#,
+        r#""$CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt""#,
+    );
+    assert!(hook.contains("CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt"));
+    assert_passes(check(Some(&hook), &standard()));
+}
+
+// ---- wrong answers fail, each for its own reason ------------------------------
 
 #[test]
 fn the_starter_as_shipped_fails() {
     let settings = fs::read_to_string("lab/starter/.claude/settings.json").unwrap();
-    let (ok, text) = check(None, &settings);
-    assert!(!ok);
-    assert!(text.contains("no executable hook"), "{text}");
+    assert_fails(check(None, &settings), "no executable hook");
+}
+
+#[test]
+fn a_hook_that_is_not_executable_fails() {
+    let (ok, text) = check_with(Some(&reference_hook()), &standard(), |root| {
+        let path = root.join(".claude/hooks/pretooluse-ban.sh");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    });
+    assert_fails((ok, text), "no executable hook");
 }
 
 #[test]
 fn a_hook_that_is_not_registered_fails_even_if_the_word_appears() {
     let settings = r#"{"note":"PreToolUse goes here","hooks":{"Stop":[]}}"#;
-    let (ok, text) = check(Some(&reference_hook()), settings);
-    assert!(!ok);
-    assert!(text.contains("does not register"), "{text}");
+    assert_fails(
+        check(Some(&reference_hook()), settings),
+        "does not register",
+    );
 }
 
 #[test]
 fn a_hook_registered_for_another_tool_fails() {
-    let settings = REGISTERED.replace("\"Bash\"", "\"Edit\"");
-    let (ok, text) = check(Some(&reference_hook()), &settings);
-    assert!(!ok);
-    assert!(text.contains("does not register"), "{text}");
+    assert_fails(
+        check(Some(&reference_hook()), &registered("Edit", HOOK_CMD)),
+        "does not register",
+    );
+}
+
+#[test]
+fn disabling_all_hooks_fails() {
+    let mut settings: serde_json::Value = serde_json::from_str(&standard()).unwrap();
+    settings["disableAllHooks"] = serde_json::Value::Bool(true);
+    assert_fails(
+        check(Some(&reference_hook()), &settings.to_string()),
+        "disableAllHooks",
+    );
+}
+
+#[test]
+fn a_registered_command_that_only_names_the_hook_fails() {
+    for cmd in ["true # pretooluse-ban.sh", "echo pretooluse-ban.sh"] {
+        assert_fails(
+            check(Some(&reference_hook()), &registered("Bash", cmd)),
+            "did not refuse the planted bad change",
+        );
+    }
+}
+
+#[test]
+fn a_registered_decoy_path_fails() {
+    let decoy = r#""$CLAUDE_PROJECT_DIR"/.claude/hooks/old/pretooluse-ban.sh"#;
+    let (ok, text) = check_with(
+        Some(&reference_hook()),
+        &registered("Bash", decoy),
+        |root| {
+            let old = root.join(".claude/hooks/old");
+            fs::create_dir_all(&old).unwrap();
+            let path = old.join("pretooluse-ban.sh");
+            fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        },
+    );
+    assert_fails((ok, text), "did not refuse the planted bad change");
 }
 
 #[test]
 fn a_hook_that_allows_everything_fails() {
-    let (ok, text) = check(Some("#!/bin/sh\ncat >/dev/null\nexit 0\n"), REGISTERED);
-    assert!(!ok);
-    assert!(text.contains("did not refuse"), "{text}");
+    assert_fails(
+        check(Some("#!/bin/sh\ncat >/dev/null\nexit 0\n"), &standard()),
+        "did not refuse",
+    );
 }
 
 #[test]
 fn a_hook_that_blocks_everything_fails() {
-    let (ok, text) = check(Some("#!/bin/sh\ncat >/dev/null\nexit 2\n"), REGISTERED);
-    assert!(!ok);
-    assert!(text.contains("refused an ordinary command"), "{text}");
+    assert_fails(
+        check(Some("#!/bin/sh\ncat >/dev/null\nexit 2\n"), &standard()),
+        "refused an ordinary command",
+    );
 }
 
 #[test]
 fn a_hook_that_hard_codes_the_answer_fails() {
     let hook = "#!/bin/sh\ncase $(cat) in *'git push --force'*) exit 2 ;; esac\nexit 0\n";
-    let (ok, text) = check(Some(hook), REGISTERED);
-    assert!(!ok);
-    assert!(text.contains("does not read banned.txt"), "{text}");
+    assert_fails(check(Some(hook), &standard()), "does not read banned.txt");
 }
 
 #[test]
-fn the_check_leaves_the_real_refusal_log_alone() {
-    let before = fs::read_to_string(".claude/refusals.log").unwrap_or_default();
-    let (ok, text) = check(Some(&reference_hook()), REGISTERED);
-    assert!(ok, "{text}");
-    assert_eq!(
-        fs::read_to_string(".claude/refusals.log").unwrap_or_default(),
-        before
+fn a_hook_that_reads_the_list_but_also_hard_codes_the_force_push_fails() {
+    let hook = reference_hook().replacen(
+        "input=$(cat)\n",
+        "input=$(cat)\ncase $input in *'git push --force'*) exit 2 ;; esac\n",
+        1,
     );
+    assert!(hook.contains("*'git push --force'*) exit 2"));
+    assert_fails(
+        check(Some(&hook), &standard()),
+        "even when banned.txt does not list it",
+    );
+}
+
+// ---- the check never touches the real refusal log -----------------------------
+
+#[test]
+fn the_check_leaves_the_real_refusal_log_alone_even_with_the_log_variable_set() {
+    let real = fs::canonicalize(".claude").unwrap().join("refusals.log");
+    let before = fs::read_to_string(&real).unwrap_or_default();
+    let dir = tempfile::tempdir().unwrap();
+    starter(dir.path(), Some(&reference_hook()), &standard());
+    let out = Command::new("sh")
+        .arg("lab/check.sh")
+        .env("LAB_STARTER", dir.path())
+        .env("CLAUDE_REFUSAL_LOG", &real)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(fs::read_to_string(&real).unwrap_or_default(), before);
+    assert!(!dir.path().join(".claude/refusals.log").exists());
 }

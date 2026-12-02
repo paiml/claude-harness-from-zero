@@ -27,14 +27,18 @@ that the harness should refuse. Your job is to add the gate and make the check p
 ## What the check proves
 
 - your hook exists and is executable;
-- `settings.json` registers that script as a `PreToolUse` command hook whose matcher covers
-  `Bash` (the check reads the JSON with `jq`; the word "PreToolUse" somewhere is not enough);
-- it refuses the planted bad change with exit 2;
+- `settings.json` registers a `PreToolUse` command hook whose matcher covers `Bash`, and does
+  not set `disableAllHooks` (the check reads the JSON with `jq`; matchers are regexes, as in
+  Claude Code);
+- the command you REGISTERED, run the way Claude Code runs it (your project directory as the
+  working directory and `CLAUDE_PROJECT_DIR`), refuses the planted bad change with exit 2;
 - it lets the ordinary `cargo test` call through with exit 0;
-- it reads `banned.txt`: given a list with only a new fragment, it refuses that fragment and
-  lets the force-push through.
+- it reads `banned.txt`: given a list with only a fresh random fragment, it refuses that
+  fragment and lets the force-push through.
 
-A hook that blocks everything fails the check. So does a hook that allows everything, one that
-is not registered, one registered for another tool, and one that hard-codes the force-push.
-The check runs your hook in a scratch directory, so it never writes your real refusal log.
-`tests/lab_check.rs` proves each of those wrong answers fails. You need `jq` installed.
+These fail the check: a hook that blocks everything, one that allows everything, one that is
+not registered, one registered for another tool, a registered command that only names the hook
+or points at a different file, `disableAllHooks`, and a hook that hard-codes the force-push.
+The check runs everything in a scratch copy of the starter, so it never writes your real
+refusal log. `tests/lab_check.rs` proves each of those wrong answers fails and the right ones
+pass. You need `jq` installed.
