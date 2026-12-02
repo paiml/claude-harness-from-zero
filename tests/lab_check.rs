@@ -297,3 +297,40 @@ fn a_symlinked_banned_txt_is_never_overwritten() {
 fn invalid_settings_json_fails_with_its_own_reason() {
     assert_fails(check(Some(&reference_hook()), "{"), "not valid JSON");
 }
+
+// ---- round three: hooks that read only the head of the list -------------------
+
+fn head_hook(lines: u32) -> String {
+    format!(
+        "#!/bin/sh\ninput=$(cat)\n\
+         head -n {lines} \"$CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt\" > /tmp/.lab-head.$$\n\
+         while IFS= read -r l; do\n\
+         case $l in ''|'#'*) continue ;; esac\n\
+         case $input in *\"$l\"*) rm -f /tmp/.lab-head.$$; exit 2 ;; esac\n\
+         done < /tmp/.lab-head.$$\nrm -f /tmp/.lab-head.$$\nexit 0\n"
+    )
+}
+
+#[test]
+fn a_hook_that_reads_only_the_first_lines_fails() {
+    for n in [4, 6, 30] {
+        assert_fails(
+            check(Some(&head_hook(n)), &standard()),
+            "does not read all of banned.txt",
+        );
+    }
+}
+
+#[test]
+fn a_hook_that_stops_at_the_first_blank_line_fails() {
+    let hook = "#!/bin/sh\ninput=$(cat)\n\
+        while IFS= read -r l; do\n\
+        [ -z \"$l\" ] && break\n\
+        case $l in '#'*) continue ;; esac\n\
+        case $input in *\"$l\"*) exit 2 ;; esac\n\
+        done < \"$CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt\"\nexit 0\n";
+    assert_fails(
+        check(Some(hook), &standard()),
+        "does not read all of banned.txt",
+    );
+}

@@ -34,8 +34,9 @@ that the harness should refuse. Your job is to add the gate and make the check p
   working directory and `CLAUDE_PROJECT_DIR`), refuses the planted bad change with exit 2;
 - it lets ordinary commands through with exit 0: `cargo test`, `git status`, a plain
   `git push`, removing one file, and a pipe into `grep`;
-- it reads ALL of `banned.txt`: given a list of fresh random fragments, it refuses every one
-  and lets the force-push through.
+- it reads ALL of `banned.txt`: it refuses every entry of the shipped list, and given a
+  40-line list of fresh random fragments among comments and blank lines, it refuses every
+  fragment and lets the force-push through.
 
 These fail the check: a hook that blocks everything, one that blocks every `git` or `rm`
 command, one that allows everything, one that is not registered, one registered for another

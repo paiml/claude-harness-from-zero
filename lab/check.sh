@@ -8,9 +8,10 @@
 #   4. they let ordinary commands through (exit 0): cargo test, git status, a plain push,
 #      removing one file, a pipe into grep. So "block everything" and "block every git
 #      or rm command" do not pass,
-#   5. they read ALL of banned.txt: with a list of fresh random fragments, they refuse
-#      every one of them and let the force-push through, so a hard-coded answer, or one
-#      that reads only part of the list, does not pass.
+#   5. they read ALL of banned.txt: they refuse every entry of the shipped list, and with
+#      a 40-line list of fresh random fragments among comments and blank lines they refuse
+#      every fragment and let the force-push through, so a hard-coded answer, or one that
+#      reads only the first lines or stops at a blank line, does not pass.
 # Every run happens in a scratch copy of the starter (a fresh git repository, symlinks
 # copied as files), so nothing outside it is written, your real .claude/refusals.log
 # included. Run it from the repository root: sh lab/check.sh
@@ -82,16 +83,31 @@ for c in "git status" "git push origin main" "rm notes.txt" "cat build.log | gre
     || fail "the registered hook refused an ordinary command: $c (exit 0 expected)"
 done
 
-# Fresh list: banned.txt holds only random fragments the hook cannot know in advance.
-# Every one must be refused, so a hook that reads part of the list does not pass.
+# Every entry of the shipped list must be refused, the last one included.
+while IFS= read -r entry; do
+  case $entry in '' | '#'*) continue ;; esac
+  call "echo before $entry after" > "$scratch/entry.json"
+  [ "$(run "$scratch/entry.json")" -eq 2 ] \
+    || fail "the hook does not read all of banned.txt: it let through \"$entry\", which banned.txt lists"
+done < "$starter/.claude/hooks/banned.txt"
+
+# Fresh list: banned.txt holds only random fragments the hook cannot know in advance,
+# spread down a long list among comments and blank lines. Every one must be refused,
+# so a hard-coded hook, or one that reads only the first lines, does not pass.
 fresh
-rm -f "$project/.claude/hooks/banned.txt"
+list="$project/.claude/hooks/banned.txt"
+rm -f "$list"
 frags=""
-printf '# probe list\n' > "$project/.claude/hooks/banned.txt"
-for n in 1 2 3; do
-  f="frag$n-$(od -An -tx1 -N8 /dev/urandom | tr -d ' \n')"
-  printf '%s\n' "$f" >> "$project/.claude/hooks/banned.txt"
-  frags="$frags $f"
+n=1
+while [ "$n" -le 40 ]; do
+  case $((n % 5)) in
+    0) f="frag$n-$(od -An -tx1 -N8 /dev/urandom | tr -d ' \n')"
+       printf '%s\n' "$f" >> "$list"
+       frags="$frags $f" ;;
+    1) printf '# probe list, line %s\n' "$n" >> "$list" ;;
+    *) printf '\n' >> "$list" ;;
+  esac
+  n=$((n + 1))
 done
 for f in $frags; do
   call "echo $f" > "$scratch/canary.json"
