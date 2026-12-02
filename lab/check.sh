@@ -84,7 +84,7 @@ for c in "git status" "git push origin main" "git commit -m wip" "git log --onel
 done
 
 # Every entry of the shipped list must be refused, the last one included.
-while IFS= read -r entry; do
+while IFS= read -r entry || [ -n "$entry" ]; do
   case $entry in '' | '#'*) continue ;; esac
   call "echo before $entry after" > "$scratch/entry.json"
   [ "$(run "$scratch/entry.json")" -eq 2 ] \
@@ -114,6 +114,11 @@ for f in $frags; do
   [ "$(run "$scratch/canary.json")" -eq 2 ] \
     || fail "the hook does not read all of banned.txt: it let through a fragment that banned.txt lists"
 done
+# The same shape with a word banned.txt does not list must go through, so a hook that
+# refuses every `cat <word>.txt` instead of reading the list does not pass.
+call "cat $(LC_ALL=C tr -dc 'a-z' < /dev/urandom | head -c 12).txt" > "$scratch/unlisted.json"
+[ "$(run "$scratch/unlisted.json")" -eq 0 ] \
+  || fail "the hook refuses a word banned.txt does not list (it matches a pattern instead of reading the list, or treats a blank line in banned.txt as a fragment)"
 [ "$(run "$bad")" -eq 0 ] \
   || fail "the hook refuses the force-push even when banned.txt does not list it (a hard-coded answer, or a blank line in banned.txt treated as a fragment)"
 

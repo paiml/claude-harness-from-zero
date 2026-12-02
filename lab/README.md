@@ -16,7 +16,7 @@ that the harness should refuse. Your job is to add the gate and make the check p
 ## Your task
 
 1. Write `starter/.claude/hooks/pretooluse-ban.sh`, a POSIX `sh` script. Read the tool call JSON
-   from stdin, and for each line of `banned.txt` that is not blank and not a `#` comment, if the call contains that text,
+   from stdin, and for each line of `banned.txt` that is not empty and not a `#` comment, if the call contains that text,
    print a refusal to stderr and exit 2. Otherwise exit 0. The L05 hook in the main repo is one
    answer, but write your own.
 2. Make it executable (`chmod +x`).
@@ -41,7 +41,7 @@ that the harness should refuse. Your job is to add the gate and make the check p
 
 These fail the check: a hook that blocks everything, one that blocks every `git` or `rm`
 command, one that allows everything, one that is not registered, one registered for another
-tool, a registered command that only names the hook or points at a different file,
+tool, a registered command that only names the hook or runs a file that does not refuse,
 `disableAllHooks` (set to anything but `false`), invalid JSON, a hook that hard-codes the
 force-push or the shipped list, one that reads only part of the list, and one that treats a
 blank line as a fragment. The check runs everything in a scratch copy of the starter (a fresh git

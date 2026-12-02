@@ -381,3 +381,21 @@ fn a_hook_that_treats_a_blank_line_as_a_fragment_fails_with_that_reason() {
         done < \"$CLAUDE_PROJECT_DIR/.claude/hooks/banned.txt\"\nexit 0\n";
     assert_fails(check(Some(hook), &standard()), "a blank line in banned.txt");
 }
+
+// ---- round five: pattern instead of list ---------------------------------------
+
+#[test]
+fn a_hook_that_refuses_every_cat_of_a_word_fails() {
+    let hook = reference_hook().replacen(
+        "input=$(cat)\n",
+        "input=$(cat)\ncase $input in *'\"cat '[a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z]'.txt\"'*) exit 2 ;; esac\n",
+        1,
+    );
+    assert!(hook.contains(
+        "*'\"cat '[a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z]'.txt\"'*) exit 2"
+    ));
+    assert_fails(
+        check(Some(&hook), &standard()),
+        "refuses a word banned.txt does not list",
+    );
+}
