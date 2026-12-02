@@ -21,5 +21,14 @@ git diff L05 L06     # what one layer adds
 |-----|-------|-------|
 | L01 | Baseline app only. This is the bare repo: no harness at all. | `src/`, `tests/` |
 | L02 | Project rules | `CLAUDE.md` |
+| L03 | Permissions: allow, ask, deny | `.claude/settings.json` |
 
 Run the checks with `make check`.
+
+## Permissions (L03)
+
+`.claude/settings.json` decides what Claude Code may do without asking:
+
+- **allow**: `cargo build`, `cargo test`, `cargo fmt`, `cargo clippy`, `make check`
+- **ask**: `git push`
+- **deny**: `rm -rf`, and any edit to `tests/fixtures/` (fixtures are the ground truth the tests are judged against)
