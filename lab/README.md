@@ -26,8 +26,15 @@ that the harness should refuse. Your job is to add the gate and make the check p
 
 ## What the check proves
 
-- your hook exists, is executable and is registered under `PreToolUse`;
+- your hook exists and is executable;
+- `settings.json` registers that script as a `PreToolUse` command hook whose matcher covers
+  `Bash` (the check reads the JSON with `jq`; the word "PreToolUse" somewhere is not enough);
 - it refuses the planted bad change with exit 2;
-- it lets the ordinary `cargo test` call through with exit 0.
+- it lets the ordinary `cargo test` call through with exit 0;
+- it reads `banned.txt`: given a list with only a new fragment, it refuses that fragment and
+  lets the force-push through.
 
-A hook that blocks everything fails the check. So does a hook that is not registered.
+A hook that blocks everything fails the check. So does a hook that allows everything, one that
+is not registered, one registered for another tool, and one that hard-codes the force-push.
+The check runs your hook in a scratch directory, so it never writes your real refusal log.
+`tests/lab_check.rs` proves each of those wrong answers fails. You need `jq` installed.
