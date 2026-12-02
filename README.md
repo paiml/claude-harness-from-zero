@@ -23,6 +23,7 @@ git diff L05 L06     # what one layer adds
 | L02 | Project rules | `CLAUDE.md` |
 | L03 | Permissions: allow, ask, deny | `.claude/settings.json` |
 | L04 | Sandbox and worktree | `Makefile` target `claude-worktree`, `docs/SANDBOX.md` |
+| L05 | PreToolUse hook that refuses banned commands | `.claude/hooks/` |
 
 Run the checks with `make check`.
 
@@ -37,3 +38,10 @@ Run the checks with `make check`.
 ## Sandbox and worktree (L04)
 
 `make claude-worktree NAME=try-it` runs Claude Code in a throwaway git worktree. See `docs/SANDBOX.md`.
+
+## PreToolUse hook (L05)
+
+Permissions are polite requests; a hook is a gate. `.claude/hooks/pretooluse-ban.sh` runs before every Bash tool call,
+reads the call as JSON on stdin and exits 2 when it contains a fragment from `.claude/hooks/banned.txt`
+(force-push, `--no-verify`, `rm -rf`, pipe-to-shell ...). Exit 2 blocks the call and the message goes back to Claude.
+Each refusal is also appended to `.claude/refusals.log`. The test `tests/hook_pretooluse.rs` proves the refusal.

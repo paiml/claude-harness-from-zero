@@ -3,3 +3,4 @@ target/
 .pmat/
 .pmat-work/
 .pmat-metrics/
+.claude/refusals.log
