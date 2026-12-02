@@ -80,19 +80,24 @@ impl Store {
         if !path.exists() {
             return Ok(Store::default());
         }
-        let raw = std::fs::read_to_string(path).map_err(|e| Error::Storage(e.to_string()))?;
-        serde_json::from_str(&raw).map_err(|e| Error::Storage(e.to_string()))
+        let raw = std::fs::read_to_string(path).map_err(storage)?;
+        serde_json::from_str(&raw).map_err(storage)
     }
 
     /// Save as pretty JSON.
     pub fn save(&self, path: &Path) -> Result<(), Error> {
-        let raw = serde_json::to_string_pretty(self).map_err(|e| Error::Storage(e.to_string()))?;
-        std::fs::write(path, raw).map_err(|e| Error::Storage(e.to_string()))
+        let raw = serde_json::to_string_pretty(self).map_err(storage)?;
+        std::fs::write(path, raw).map_err(storage)
     }
 }
 
+/// Wrap any I/O or serialization failure as a storage error.
+fn storage(e: impl fmt::Display) -> Error {
+    Error::Storage(e.to_string())
+}
+
 fn say(out: &mut dyn Write, line: String) -> Result<(), Error> {
-    writeln!(out, "{line}").map_err(|e| Error::Storage(e.to_string()))
+    writeln!(out, "{line}").map_err(storage)
 }
 
 fn cmd_add(
