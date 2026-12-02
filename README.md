@@ -24,6 +24,7 @@ git diff L05 L06     # what one layer adds
 | L03 | Permissions: allow, ask, deny | `.claude/settings.json` |
 | L04 | Sandbox and worktree | `Makefile` target `claude-worktree`, `docs/SANDBOX.md` |
 | L05 | PreToolUse hook that refuses banned commands | `.claude/hooks/` |
+| L06 | Stop hook: not done until tests are green | `.claude/hooks/` |
 
 Run the checks with `make check`.
 
@@ -45,3 +46,9 @@ Permissions are polite requests; a hook is a gate. `.claude/hooks/pretooluse-ban
 reads the call as JSON on stdin and exits 2 when it contains a fragment from `.claude/hooks/banned.txt`
 (force-push, `--no-verify`, `rm -rf`, pipe-to-shell ...). Exit 2 blocks the call and the message goes back to Claude.
 Each refusal is also appended to `.claude/refusals.log`. The test `tests/hook_pretooluse.rs` proves the refusal.
+
+## Stop hook (L06)
+
+`.claude/hooks/stop-tests-green.sh` runs when Claude tries to finish. If `cargo test` is red it exits 2: the stop is
+refused and the failure message goes back to Claude, which has to keep working. "Done" now means "tests are green".
+A caution for your own harness: a Stop hook that can never be satisfied loops forever, so keep its check fast and honest.
