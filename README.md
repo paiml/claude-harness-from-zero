@@ -28,6 +28,7 @@ git diff L05 L06     # what one layer adds
 | L07 | Coverage gate (pmat comply, 100 percent) | `scripts/coverage-gate.sh` |
 | L08 | Receipts: provable contracts, no receipt means not done | `contracts/` |
 | L09 | Skill: add a feature test first | `.claude/skills/add-feature-test-first/` |
+| L10 | Subagent: narrow-scope reviewer | `.claude/agents/reviewer.md` |
 
 Run the checks with `make check`.
 
