@@ -22,6 +22,7 @@ git diff L05 L06     # what one layer adds
 | L01 | Baseline app only. This is the bare repo: no harness at all. | `src/`, `tests/` |
 | L02 | Project rules | `CLAUDE.md` |
 | L03 | Permissions: allow, ask, deny | `.claude/settings.json` |
+| L04 | Sandbox and worktree | `Makefile` target `claude-worktree`, `docs/SANDBOX.md` |
 
 Run the checks with `make check`.
 
@@ -32,3 +33,7 @@ Run the checks with `make check`.
 - **allow**: `cargo build`, `cargo test`, `cargo fmt`, `cargo clippy`, `make check`
 - **ask**: `git push`
 - **deny**: `rm -rf`, and any edit to `tests/fixtures/` (fixtures are the ground truth the tests are judged against)
+
+## Sandbox and worktree (L04)
+
+`make claude-worktree NAME=try-it` runs Claude Code in a throwaway git worktree. See `docs/SANDBOX.md`.
