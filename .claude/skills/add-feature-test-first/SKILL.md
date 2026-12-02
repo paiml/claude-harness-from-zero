@@ -1,6 +1,7 @@
 ---
 name: add-feature-test-first
 description: Add a feature to the task tracker test first, with the contract and receipt updated in the same change. Use when asked to add or change a command or a store behaviour.
+effort: medium
 ---
 
 # Add a feature, test first
