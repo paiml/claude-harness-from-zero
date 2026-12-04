@@ -70,3 +70,24 @@ fn no_log_means_no_refusals() {
         "refusals=0\npretooluse=0\nstop=0\ncommits=1\nreverts=0\nrework=0\n"
     );
 }
+
+#[test]
+fn example_history_has_the_subjects_the_narration_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/example-history.sh");
+    let repo = dir.path().join("example");
+    let out = Command::new("sh").arg(script).arg(&repo).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "stuff\nwip\nRevert \"fix store\"\nfix store\nadd store\n"
+    );
+    assert_eq!(
+        measure(&repo),
+        "refusals=0\npretooluse=0\nstop=0\ncommits=5\nreverts=1\nrework=1\n"
+    );
+}
