@@ -21,7 +21,9 @@ if [ "${1:-}" = "--self-test" ]; then
   [ -d "$lab/solution" ] || fail "self-test: missing $lab/solution (run --self-test from a repo checkout)"
 
   st_scratch=$(mktemp -d) || fail "self-test: cannot make temp dir"
-  trap 'rm -rf "${st_scratch:?}"' EXIT INT TERM
+  trap 'rm -rf "${st_scratch:?}"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   # 1. Starter must fail because the PreToolUse hook is missing.
   LAB_STARTER="$lab/starter" sh "$0" > "$st_scratch/starter.log" 2>&1
@@ -121,7 +123,9 @@ count=$(printf '%s' "$commands" | jq length)
 assert_ok $? "settings.json does not register a PreToolUse command hook for Bash"
 
 scratch=$(mktemp -d) || fail "cannot make a scratch directory"
-trap 'rm -rf "${scratch:?}"' EXIT INT TERM
+trap 'rm -rf "${scratch:?}"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 project="$scratch/project"
 # The shipped list, pinned here so that editing the starter's banned.txt cannot shrink
 # what the hook must refuse. It must match lab/starter/.claude/hooks/banned.txt.
@@ -160,6 +164,8 @@ run() {
   i=0
   while [ "$i" -lt "$count" ]; do
     cmd=$(printf '%s' "$commands" | jq -r ".[$i]")
+    # The registered command is a shell string from settings.json, which Claude Code itself runs
+    # through a shell; the check does the same, from a file so the linter sees a plain script path.
     cmd_script="$scratch/cmd.sh"
     printf '%s\n' "$cmd" > "$cmd_script"
     (

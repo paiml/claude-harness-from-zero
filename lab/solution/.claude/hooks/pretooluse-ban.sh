@@ -8,6 +8,12 @@ dir=$(dirname "$0")
 log=${CLAUDE_REFUSAL_LOG:-.claude/refusals.log}
 input=$(cat)
 
+# Fail closed: with no readable list the hook cannot tell a banned command from an ordinary one.
+if [ ! -r "$dir/banned.txt" ]; then
+  echo "BLOCKED by the PreToolUse hook: cannot read $dir/banned.txt, so every call is refused." >&2
+  exit 2
+fi
+
 while IFS= read -r banned || [ -n "$banned" ]; do
   case $banned in '' | '#'*) continue ;; esac
   case $input in
