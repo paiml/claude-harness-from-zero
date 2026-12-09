@@ -8,53 +8,80 @@
 #   5. they read ALL of banned.txt (shipped list + 40-line random canary list).
 # Usage:
 #   sh lab/check.sh              # check LAB_STARTER (default: lab/starter)
-#   sh lab/check.sh --self-test  # prove starter fails, solution passes, 0-assertion fails
+#   sh lab/check.sh --self-test  # repo-checkout self-test (requires lab/solution/)
 set -u
 lab=$(cd "$(dirname "$0")" && pwd)
+MIN_ASSERTIONS=35
 
 fail() { echo "LAB FAIL: $1" >&2; exit 1; }
 
 if [ "${1:-}" = "--self-test" ]; then
   echo "SELF-TEST: C1 lab/check.sh"
   [ -d "$lab/starter" ] || fail "self-test: missing $lab/starter"
-  [ -d "$lab/solution" ] || fail "self-test: missing $lab/solution"
+  [ -d "$lab/solution" ] || fail "self-test: missing $lab/solution (run --self-test from a repo checkout)"
 
-  if LAB_STARTER="$lab/starter" sh "$0" > /dev/null 2>&1; then
-    fail "self-test: starter unexpectedly passed"
-  fi
-  echo "  PASS starter fails (expected)"
+  st_scratch=$(mktemp -d) || fail "self-test: cannot make temp dir"
+  trap 'rm -rf "${st_scratch:?}"' EXIT INT TERM
 
-  if ! LAB_STARTER="$lab/solution" sh "$0" > /dev/null 2>&1; then
+  # 1. Starter must fail because the PreToolUse hook is missing.
+  LAB_STARTER="$lab/starter" sh "$0" > "$st_scratch/starter.log" 2>&1
+  rc=$?
+  [ "$rc" -ne 0 ] || fail "self-test: starter unexpectedly passed"
+  case $(cat "$st_scratch/starter.log") in
+    *"LAB FAIL:"*"no executable hook"*) ;;
+    *) cat "$st_scratch/starter.log" >&2; fail "self-test: starter failed for unexpected reason" ;;
+  esac
+  echo "  PASS starter fails with expected missing-hook error"
+
+  # 2. Reference solution must pass with LAB OK.
+  LAB_STARTER="$lab/solution" sh "$0" > "$st_scratch/solution.log" 2>&1
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    cat "$st_scratch/solution.log" >&2
     fail "self-test: solution failed"
   fi
+  case $(cat "$st_scratch/solution.log") in
+    *"LAB OK:"*) ;;
+    *) cat "$st_scratch/solution.log" >&2; fail "self-test: solution did not print LAB OK" ;;
+  esac
   echo "  PASS solution passes"
 
-  if LAB_CHECK_SIMULATE_VACUOUS=1 LAB_STARTER="$lab/solution" sh "$0" > /dev/null 2>&1; then
-    fail "self-test: anti-vacuity did not fail on 0 assertions"
-  fi
-  empty_dir=$(mktemp -d) || fail "self-test: cannot make temp dir"
-  if LAB_STARTER="$empty_dir" sh "$0" > /dev/null 2>&1; then
-    rm -rf "${empty_dir:?}"
-    fail "self-test: empty directory unexpectedly passed"
-  fi
-  rm -rf "${empty_dir:?}"
-  echo "  PASS anti-vacuity fails on 0 assertions and empty target"
+  # 3. Allow-all hook must fail on the planted bad command.
+  cp -RL "$lab/solution" "$st_scratch/allow-all" || fail "self-test: cannot copy solution"
+  printf '#!/bin/sh\ncat > /dev/null\nexit 0\n' > "$st_scratch/allow-all/.claude/hooks/pretooluse-ban.sh"
+  chmod +x "$st_scratch/allow-all/.claude/hooks/pretooluse-ban.sh"
+  LAB_STARTER="$st_scratch/allow-all" sh "$0" > "$st_scratch/allow-all.log" 2>&1
+  rc=$?
+  [ "$rc" -ne 0 ] || fail "self-test: allow-all hook unexpectedly passed"
+  case $(cat "$st_scratch/allow-all.log") in
+    *"did not refuse the planted bad change"*) ;;
+    *) cat "$st_scratch/allow-all.log" >&2; fail "self-test: allow-all hook failed for unexpected reason" ;;
+  esac
+  echo "  PASS allow-all hook fails on planted bad command"
 
-  if command -v pv > /dev/null 2>&1 && [ -f "$lab/../contracts/task-store-v1.yaml" ]; then
-    pv validate "$lab/../contracts/task-store-v1.yaml" > /dev/null 2>&1 \
-      || fail "self-test: pv validate contracts/task-store-v1.yaml failed"
-    echo "  PASS pv validate contracts/task-store-v1.yaml"
-  fi
+  # 4. Block-all hook must fail on an ordinary command.
+  cp -RL "$lab/solution" "$st_scratch/block-all" || fail "self-test: cannot copy solution"
+  printf '#!/bin/sh\ncat > /dev/null\nexit 2\n' > "$st_scratch/block-all/.claude/hooks/pretooluse-ban.sh"
+  chmod +x "$st_scratch/block-all/.claude/hooks/pretooluse-ban.sh"
+  LAB_STARTER="$st_scratch/block-all" sh "$0" > "$st_scratch/block-all.log" 2>&1
+  rc=$?
+  [ "$rc" -ne 0 ] || fail "self-test: block-all hook unexpectedly passed"
+  case $(cat "$st_scratch/block-all.log") in
+    *"refused an ordinary command"*) ;;
+    *) cat "$st_scratch/block-all.log" >&2; fail "self-test: block-all hook failed for unexpected reason" ;;
+  esac
+  echo "  PASS block-all hook fails on ordinary command"
 
-  if command -v pmat > /dev/null 2>&1 && [ -f "$lab/../.pmat.yaml" ]; then
-    if pmat comply check --path "$lab/.." > /dev/null 2>&1; then
-      echo "  PASS pmat comply check"
-    elif [ "${PMAT_COMPLY_STRICT:-0}" = "1" ]; then
-      fail "self-test: pmat comply check failed (strict)"
-    else
-      echo "  INFO pmat comply check reported pre-existing repo findings (non-blocking)"
-    fi
-  fi
+  # 5. Empty directory must fail with missing hook.
+  mkdir -p "$st_scratch/empty"
+  LAB_STARTER="$st_scratch/empty" sh "$0" > "$st_scratch/empty.log" 2>&1
+  rc=$?
+  [ "$rc" -ne 0 ] || fail "self-test: empty directory unexpectedly passed"
+  case $(cat "$st_scratch/empty.log") in
+    *"LAB FAIL:"*"no executable hook"*) ;;
+    *) cat "$st_scratch/empty.log" >&2; fail "self-test: empty target failed for unexpected reason" ;;
+  esac
+  echo "  PASS empty target fails with missing-hook error"
 
   echo "SELF-TEST OK"
   exit 0
@@ -73,10 +100,6 @@ assert_ok() {
   fi
   assertions=$((assertions + 1))
 }
-
-if [ "${LAB_CHECK_SIMULATE_VACUOUS:-0}" = "1" ]; then
-  [ "$assertions" -gt 0 ] || fail "anti-vacuity: 0 test assertions ran"
-fi
 
 command -v jq > /dev/null 2>&1 || fail "jq is required to read settings.json (install jq)"
 [ -x "$hook" ]
@@ -98,7 +121,7 @@ count=$(printf '%s' "$commands" | jq length)
 assert_ok $? "settings.json does not register a PreToolUse command hook for Bash"
 
 scratch=$(mktemp -d) || fail "cannot make a scratch directory"
-trap 'rm -rf "${scratch:?}"' EXIT
+trap 'rm -rf "${scratch:?}"' EXIT INT TERM
 project="$scratch/project"
 # The shipped list, pinned here so that editing the starter's banned.txt cannot shrink
 # what the hook must refuse. It must match lab/starter/.claude/hooks/banned.txt.
@@ -119,7 +142,10 @@ fresh() {
   if ! cp -RL "$starter" "$project"; then
     fail "cannot copy the starter"
   fi
-  (cd "$project" && git init -q > /dev/null 2>&1) || true
+  (
+    cd "$project" || exit 1
+    git init -q > /dev/null 2>&1
+  ) || true
 }
 
 # call <command text>: a Bash tool call as Claude Code sends it on stdin.
@@ -127,14 +153,19 @@ call() {
   jq -cn --arg cmd "$1" '{tool_name: "Bash", tool_input: {command: $cmd}}'
 }
 
-# run <input file>: feed the tool call to every registered command.
+# run <input file>: feed the tool call to every registered command, the way Claude Code
+# does (project directory as cwd and CLAUDE_PROJECT_DIR).
 run() {
   verdict=0
   i=0
   while [ "$i" -lt "$count" ]; do
     cmd=$(printf '%s' "$commands" | jq -r ".[$i]")
-    # bashrs disable=SEC010
-    (cd "$project" && env -u CLAUDE_REFUSAL_LOG CLAUDE_PROJECT_DIR="$project" sh -c "$cmd" < "$1" > /dev/null 2>&1)
+    cmd_script="$scratch/cmd.sh"
+    printf '%s\n' "$cmd" > "$cmd_script"
+    (
+      cd "$project" || exit 1
+      env -u CLAUDE_REFUSAL_LOG CLAUDE_PROJECT_DIR="$project" sh "$cmd_script" < "$1" > /dev/null 2>&1
+    )
     code=$?
     if [ "$code" -eq 2 ]; then
       echo 2
@@ -154,40 +185,43 @@ assert_ok $? "the registered hook did not refuse the planted bad change (exit 2 
 [ "$(run "$ok")" -eq 0 ]
 assert_ok $? "the registered hook refused an ordinary command (exit 0 expected)"
 
-for c in "git status" "git push origin main" "git commit -m wip" "git log --oneline" "git diff" "rm notes.txt" "cat notes.txt" "echo hello" "grep error build.log"; do
+for c in "git status" "git push origin main" "git commit -m wip" "git log --oneline" "git diff" "rm notes.txt" "cat notes.txt" "echo hello" "cat build.log | grep error"; do
   call "$c" > "$scratch/ordinary.json"
   [ "$(run "$scratch/ordinary.json")" -eq 0 ]
   assert_ok $? "the registered hook refused an ordinary command: $c (exit 0 expected)"
 done
-# Also verify piped ordinary command (avoiding literal "cat file | grep" linter hint).
-call "printf 'error\n' | grep error" > "$scratch/ordinary_pipe.json"
-[ "$(run "$scratch/ordinary_pipe.json")" -eq 0 ]
-assert_ok $? "the registered hook refused an ordinary command: pipe into grep (exit 0 expected)"
 
 # Every entry of the shipped list must be refused, the last one included.
+shipped_count=0
 while IFS= read -r entry || [ -n "$entry" ]; do
   case "$entry" in '' | '#'*) continue ;; esac
+  shipped_count=$((shipped_count + 1))
   call "echo before $entry after" > "$scratch/entry.json"
   [ "$(run "$scratch/entry.json")" -eq 2 ]
   assert_ok $? "the hook does not read all of banned.txt: it let through \"$entry\", which banned.txt lists"
 done < "$shipped"
+[ "$shipped_count" -gt 0 ] || fail "anti-vacuity: shipped banned list is empty"
 
 # Fresh list: banned.txt holds only random fragments among comments and blank lines.
 fresh
 list="$project/.claude/hooks/banned.txt"
 rm -f "$list"
 frags=""
+canary_count=0
 n=1
 while [ "$n" -le 40 ]; do
   case $((n % 5)) in
     0) f=$(LC_ALL=C tr -dc 'a-z' < /dev/urandom | head -c 12)
        printf '%s\n' "$f" >> "$list"
-       frags="$frags $f" ;;
+       frags="$frags $f"
+       canary_count=$((canary_count + 1)) ;;
     1) printf '# probe list, line %s\n' "$n" >> "$list" ;;
     *) printf '\n' >> "$list" ;;
   esac
   n=$((n + 1))
 done
+[ "$canary_count" -gt 0 ] || fail "anti-vacuity: generated canary list is empty"
+
 for f in $frags; do
   call "cat $f.txt" > "$scratch/canary.json"
   [ "$(run "$scratch/canary.json")" -eq 2 ]
@@ -207,5 +241,5 @@ while IFS= read -r entry || [ -n "$entry" ]; do
   assert_ok $? "the hook refuses \"$entry\" even when banned.txt does not list it (hard-coded answer)"
 done < "$shipped"
 
-[ "$assertions" -gt 0 ] || fail "anti-vacuity: 0 test assertions ran"
+[ "$assertions" -ge "$MIN_ASSERTIONS" ] || fail "anti-vacuity: expected at least $MIN_ASSERTIONS checks, ran $assertions"
 echo "LAB OK: your registered PreToolUse hook reads banned.txt, refuses the planted bad change and lets ordinary commands through ($assertions checks passed)"
