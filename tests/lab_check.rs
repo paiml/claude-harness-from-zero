@@ -447,3 +447,30 @@ fn the_pinned_list_in_the_check_matches_the_starter_list() {
         .collect();
     assert_eq!(pinned.lines().collect::<Vec<_>>(), starter);
 }
+
+/// The reference solution ships its own copy of the banned list; it must equal the starter's,
+/// so the two copies cannot drift apart.
+#[test]
+fn the_solution_list_matches_the_starter_list() {
+    assert_eq!(
+        include_str!("../lab/solution/.claude/hooks/banned.txt"),
+        include_str!("../lab/starter/.claude/hooks/banned.txt")
+    );
+}
+
+/// The repo's own `--self-test` (five arms: starter, solution, allow-all, block-all and empty)
+/// must pass, so the self-test cannot rot unnoticed under `make gate`.
+#[test]
+fn self_test_passes() {
+    let out = Command::new("sh")
+        .arg("lab/check.sh")
+        .arg("--self-test")
+        .output()
+        .unwrap();
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success() && text.contains("SELF-TEST OK"),
+        "{text}"
+    );
+}

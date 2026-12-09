@@ -1,0 +1,8 @@
+# One banned fragment per line (fixed text, not a regex). Lines starting with # are comments.
+git push --force
+git push -f
+git reset --hard
+--no-verify
+rm -rf
+| sh
+| bash
