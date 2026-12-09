@@ -1,5 +1,7 @@
 # claude-harness-from-zero
 
+[![CI](https://github.com/paiml/claude-harness-from-zero/actions/workflows/ci.yml/badge.svg)](https://github.com/paiml/claude-harness-from-zero/actions/workflows/ci.yml)
+
 Demo repo for the Coursera course **Claude Code Harness Engineering from Zero**.
 
 `tasks` is a tiny task tracker: `tasks add <text>`, `tasks list`, `tasks done <id>`.
