@@ -6,7 +6,7 @@
 #
 # Tool manifest (all verified present below):
 #   - Base image (rust:1.95-slim): sh, bash, cargo, rustc, mktemp, cp, rm, cat,
-#     tr, head, env, dirname, pwd, chmod
+#     tr, head, env, dirname, pwd, chmod, mkdir, printf, date
 #   - Installed via apt-get: jq, git, ca-certificates
 FROM rust:1.95-slim@sha256:e14e87345b4d5964ddcc3491d27ee046a0f23820f340c3c1e24da6880141f7c0
 
@@ -22,7 +22,7 @@ RUN apt-get update \
     && chown -R learner:learner /home/learner/.cargo
 
 # Verify every tool called by lab/check.sh is present in the image.
-RUN for tool in sh bash cargo rustc jq git mktemp cp rm cat tr head env dirname pwd chmod; do \
+RUN for tool in sh bash cargo rustc jq git mktemp cp rm cat tr head env dirname pwd chmod mkdir printf date; do \
       command -v "$tool" >/dev/null 2>&1 || { echo "missing required tool: $tool" >&2; exit 1; }; \
     done
 

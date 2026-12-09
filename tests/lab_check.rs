@@ -447,3 +447,20 @@ fn the_pinned_list_in_the_check_matches_the_starter_list() {
         .collect();
     assert_eq!(pinned.lines().collect::<Vec<_>>(), starter);
 }
+
+/// The repo's own `--self-test` (which runs the wrong-answer arms and the shipped-list
+/// drift check end to end) must pass, so the self-test cannot rot unnoticed under `make gate`.
+#[test]
+fn self_test_passes() {
+    let out = Command::new("sh")
+        .arg("lab/check.sh")
+        .arg("--self-test")
+        .output()
+        .unwrap();
+    let text =
+        String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success() && text.contains("SELF-TEST OK"),
+        "{text}"
+    );
+}

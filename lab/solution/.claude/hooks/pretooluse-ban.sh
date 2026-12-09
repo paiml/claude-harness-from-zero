@@ -8,7 +8,7 @@ dir=$(dirname "$0")
 log=${CLAUDE_REFUSAL_LOG:-.claude/refusals.log}
 input=$(cat)
 
-while IFS= read -r banned; do
+while IFS= read -r banned || [ -n "$banned" ]; do
   case $banned in '' | '#'*) continue ;; esac
   case $input in
     *"$banned"*)
