@@ -42,7 +42,8 @@ $ grep -n 'fn ' tests/harness.rs
 > The test code looks for exact rules in each list. Rules can have tests, the same as code. (`rules("allow")`, `rules("ask")`, `rules("deny")`)
 
 ```console
-$ sed -n '21,38p' tests/harness.rs
+$ sed -n '20,38p' tests/harness.rs
+#[test]
 fn builds_and_tests_are_allowed() {
     let allow = rules("allow");
     assert!(allow.contains(&"Bash(cargo build:*)".to_string()));
