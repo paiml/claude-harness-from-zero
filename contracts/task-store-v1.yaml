@@ -96,7 +96,7 @@ falsification_tests:
   if_fails: The JSON file loses or changes a task
 - id: FALSIFY-TS-007
   rule: A store that breaks one of the rules is found
-  prediction: one session of nine calls gives the expected answers; each of eight planted faults changes an answer
+  prediction: a session from no file and one from a file with a gap in its ids give the expected answers; each of nine planted faults changes an answer
   test: cargo test --test contract falsify_ts_007 -- --nocapture
   if_fails: The tests stay green when the store is broken
 qa_gate:
