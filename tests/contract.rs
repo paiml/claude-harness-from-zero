@@ -87,7 +87,8 @@ fn tasks(call: &[&str], path: &Path) -> String {
     }
 }
 
-/// contracts/task-store-v1.yaml as one session. Each call reads the file again.
+/// contracts/task-store-v1.yaml as a session from no file, and one from a file whose ids have a gap. Each call reads the
+/// file again.
 fn store_keeps_its_contract(tasks: impl Fn(&[&str], &Path) -> String) -> bool {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.json");
@@ -103,14 +104,26 @@ fn store_keeps_its_contract(tasks: impl Fn(&[&str], &Path) -> String) -> bool {
         (&["list"], "1 [ ] b\n2 [x] a\n3 [ ] c\n"),
     ];
     let mut session = session.iter();
-    session.all(|(call, answer)| tasks(call, &path) == *answer)
+    let first = session.all(|(call, answer)| tasks(call, &path) == *answer);
+    let old = r#"{"tasks":[{"id":7,"text":"old","done":true}]}"#;
+    fs::write(&path, old).unwrap();
+    let next = tasks(&["add", "new"], &path) + &tasks(&["list"], &path);
+    first && next == "added 8\n7 [x] old\n8 [ ] new\n"
 }
 
 /// Each fault changes the file after a call, as a broken store would. It gets the call and the tasks before and after it.
 #[test]
 fn falsify_ts_007_a_broken_store_is_found() {
     type Fault = fn(&[&str], &[Task], &mut Vec<Task>);
-    let faults: [(&str, Fault); 8] = [
+    let faults: [(&str, Fault); 9] = [
+        (
+            "the new id is the number of tasks",
+            |call, before, after| {
+                if call[0] == "add" && after.len() > before.len() {
+                    after[before.len()].id = after.len() as u32;
+                }
+            },
+        ),
         ("every task gets the id 1", |_, _, after| {
             after.iter_mut().for_each(|t| t.id = 1);
         }),
@@ -153,20 +166,23 @@ fn falsify_ts_007_a_broken_store_is_found() {
             after.iter_mut().for_each(|t| t.done = false);
         }),
     ];
-    assert!(
-        store_keeps_its_contract(tasks),
-        "the real store breaks the contract"
-    );
-    for (name, fault) in faults {
-        let broken = |call: &[&str], path: &Path| {
+    let with = |fault: Fault| {
+        move |call: &[&str], path: &Path| {
             let before = Store::load(path).unwrap();
             let said = tasks(call, path);
             let mut after = Store::load(path).unwrap();
             fault(call, &before.tasks, &mut after.tasks);
             after.save(path).unwrap();
             said
-        };
-        assert!(!store_keeps_its_contract(broken), "{name}: was not found");
+        }
+    };
+    assert!(store_keeps_its_contract(tasks), "the real store");
+    assert!(store_keeps_its_contract(with(|_, _, _| {})), "no fault");
+    for (name, fault) in faults {
+        assert!(
+            !store_keeps_its_contract(with(fault)),
+            "{name}: was not found"
+        );
         println!("fault refused: {name}");
     }
 }
@@ -304,7 +320,7 @@ fn stop_keeps_its_contract(dir: &Path) -> bool {
     let _ = fs::remove_file(&log);
     let lines = || fs::read_to_string(&log).unwrap_or_default();
     let refuses = (1..)
-        .zip([(1, 0), (0, 1)])
+        .zip([(1, 0), (0, 1), (1, 1)])
         .all(|(count, (tests, receipt))| {
             let (exit, said, why) = stop(dir, tests, receipt);
             let named = why.contains(&format!("\"{CHECK}\" is not green"));
@@ -347,9 +363,10 @@ fn measure_keeps_its_contract(dir: &Path) -> bool {
     };
     let none = counts(0, 0, 0);
     pre_tool_use(dir, json!({"command": "rm -rf target"}));
-    pre_tool_use(dir, json!({"command": "echo stop | sh"}));
+    pre_tool_use(dir, json!({"command": "echo no | sh"}));
     let two = counts(2, 2, 0);
-    stop(dir, 1, 0);
+    let check = "STOP_TEST_CMD=pretooluse"; // no such command, so it is red; the log line holds the other name too
+    sh(dir, &format!("{check} {STOP} < /dev/null"));
     none && two && counts(3, 2, 1)
 }
 
@@ -358,6 +375,7 @@ fn falsify_rf_002_each_refusal_is_counted_once() {
     let faults = [
         (MEASURE, "pre + stop", "pre + pre"),
         (MEASURE, "$2 == stage", "$2 != stage"),
+        (MEASURE, "$2 == stage", "$0 ~ stage"),
         (MEASURE, "n + 0", "n"),
         (MEASURE, "echo 0", "echo 1"),
         (MEASURE, ".claude/refusals.log", "refusals.log"),

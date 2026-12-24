@@ -3,11 +3,11 @@ metadata:
   kind: pattern
   created: '2026-12-24'
   description: Stop hook and measure script - an early "done" is refused with a reason, and every refusal is counted once
-  references: [.claude/hooks/stop-tests-green.sh, .claude/settings.json, scripts/measure.sh]
+  references: [.claude/hooks/stop-tests-green.sh, .claude/hooks/pretooluse-ban.sh, .claude/settings.json, scripts/measure.sh]
 equations:
   stop:
     formula: stop(t, r) = 0 when the tests t and the receipt r are green, else 2
-    domain: t the result of cargo test, r the result of scripts/receipt.sh, with the hook started in the project folder
+    domain: t the result of cargo test, r the result of scripts/receipt.sh, with the hook started in the project folder and STOP_TEST_CMD not set
     codomain: the exit code, 0 lets the agent stop and 2 sends it back to work
     invariants:
     - a refusal names the check on stderr and adds one line to .claude/refusals.log
@@ -36,6 +36,6 @@ falsification_tests:
   if_fails: The agent says done while the tests are red
 - id: FALSIFY-RF-002
   rule: Each refusal is counted once
-  prediction: the script counts 0, then 2, then 3 refusals of the real hooks; each of seven planted faults is found
+  prediction: the script counts 0, then 2, then 3 refusals of the real hooks; each of eight planted faults is found
   test: cargo test --test contract falsify_rf_002 -- --nocapture
   if_fails: The numbers of the measure script say nothing about the harness
