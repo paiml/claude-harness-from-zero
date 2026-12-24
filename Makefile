@@ -1,12 +1,17 @@
 NAME ?= scratch
 WT   ?= ../tasks-claude-$(NAME)
 
-.PHONY: gate check claude-worktree claude-worktree-clean
+.PHONY: gate check history claude-worktree claude-worktree-clean
 
 gate: check
 	sh scripts/coverage-gate.sh
 
-check:
+# A shallow clone, like the one of the CI, has no lesson tags: get all branches with their history. No answer from git is an error.
+history:
+	[ ! -e .git ] || case "$$(git rev-parse --is-shallow-repository)" in false) ;; \
+	true) git fetch --unshallow --no-prune --refmap= origin "+refs/heads/*:refs/remotes/origin/*" ;; *) exit 1 ;; esac
+
+check: history
 	cargo fmt --all -- --check
 	cargo clippy --all-targets -- -D warnings
 	cargo test
