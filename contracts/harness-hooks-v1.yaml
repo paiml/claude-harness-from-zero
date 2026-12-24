@@ -6,31 +6,31 @@ metadata:
   references: [.claude/hooks/pretooluse-ban.sh, .claude/hooks/banned.txt, .claude/hooks/stop-tests-green.sh, scripts/measure.sh]
 equations:
   pre_tool_use:
-    formula: hook(c) = 2 when a line of banned.txt is a part of c, else 0
-    domain: c the shell command that the agent wants to run
+    formula: hook(c) = 2 when a line of banned.txt stands anywhere in c, else 0
+    domain: c the whole tool call as JSON, that is the shell command and its description
     codomain: the exit code, 0 lets the command run and 2 refuses it
     invariants:
     - a refusal says which fragment is banned and adds one line to the log
-    - an allowed command prints nothing and logs nothing
+    - an allowed call prints nothing and logs nothing
   stop:
     formula: stop(t) = 0 when the check command t is green, else 2
-    domain: t the check command, by default the tests and the receipt
+    domain: t the check command, by default the tests and then the receipt
     codomain: the exit code, 0 lets the agent stop and 2 sends it back to work
     invariants: [a refusal says which command is not green and adds one line to the log]
   measure:
     formula: refusals = pretooluse + stop = the number of lines in the log
-    domain: the log that both hooks write
+    domain: the file .claude/refusals.log, where both hooks write and the script reads by default
     codomain: three counts
     invariants: [each refusal is counted once]
 proof_obligations:
 - id: HH-PRE-001
   type: precondition
-  property: A command with a banned fragment does not run, and the refusal is logged
+  property: A call with a banned fragment does not run, and the refusal is logged
   formal: banned(c) implies hook(c) = 2 and log' = log + 1
   applies_to: pre_tool_use
 - id: HH-INV-002
   type: invariant
-  property: An ordinary command is never held up
+  property: A call without a banned fragment is never held up
   formal: not banned(c) implies hook(c) = 0 and log' = log
   applies_to: pre_tool_use
 - id: HH-PRE-003
@@ -56,7 +56,7 @@ falsification_tests:
   if_fails: The hook stands in the way of normal work and gets switched off
 - id: FALSIFY-HH-003
   rule: No early done
-  prediction: a red check gives exit 2 and one log line, a green check gives exit 0; four planted faults are found
+  prediction: red tests give exit 2 and one log line, a green check gives exit 0; four planted faults are found
   test: cargo test --test contract falsify_hh_003 -- --nocapture
   if_fails: The agent says done while the tests are red
 - id: FALSIFY-HH-004

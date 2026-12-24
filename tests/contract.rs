@@ -78,22 +78,16 @@ fn falsify_ts_006_save_then_load_round_trips() {
 
 // contracts/harness-hooks-v1.yaml: the rules, for the real hooks and for copies with one planted fault.
 
-const BANNED: [&str; 7] = [
-    "git push --force",
-    "git push -f",
-    "git reset --hard",
-    "--no-verify",
-    "rm -rf",
-    "| sh",
-    "| bash",
-];
+const BANNED: &str = "git push --force,git push -f,git reset --hard,--no-verify,rm -rf,| sh,| bash";
 
-/// Run a script of the harness copy in `dir`. Returns the exit code and what it printed.
-fn script(dir: &Path, script: &str, check: &str, input: &str) -> (Option<i32>, String) {
-    let ask = format!("printf '%s' '{input}' | sh {script} 2>&1");
+/// Run a line of the shell in the harness copy `dir`, where `cargo` is always red. Returns exit code and output.
+fn shell(dir: &Path, line: &str) -> (Option<i32>, String) {
     let mut shell = Command::new("sh");
-    shell.args(["-c", &ask]).current_dir(dir);
-    let out = shell.env("STOP_TEST_CMD", check).output().unwrap();
+    shell.args(["-c", &format!("PATH=$PWD/red:$PATH; {line} 2>&1")]);
+    for name in ["CLAUDE_REFUSAL_LOG", "REFUSAL_LOG", "STOP_TEST_CMD"] {
+        shell.env_remove(name);
+    }
+    let out = shell.current_dir(dir).output().unwrap();
     (out.status.code(), String::from_utf8(out.stdout).unwrap())
 }
 
@@ -109,10 +103,9 @@ fn broken_rules(dir: &Path) -> Vec<&'static str> {
     let one = |lines: &str, end: &str| lines.lines().count() == 1 && lines.ends_with(end);
     let tool = |command: &str| {
         let input = format!(r#"{{"tool_input":{{"command":"{command}"}}}}"#);
-        script(dir, ".claude/hooks/pretooluse-ban.sh", "", &input)
+        shell(dir, &format!("echo '{input}' | {PRE}"))
     };
-    let stop = |check| script(dir, ".claude/hooks/stop-tests-green.sh", check, "");
-    let refused = BANNED.iter().all(|banned| {
+    let refused = BANNED.split(',').all(|banned| {
         let (code, said) = tool(&format!("x {banned} y"));
         let logged = one(&new_lines(), &format!("\tpretooluse\t{banned}\n"));
         code == Some(2) && said.contains(&format!("\"{banned}\" is banned")) && logged
@@ -120,13 +113,16 @@ fn broken_rules(dir: &Path) -> Vec<&'static str> {
     let ordinary = ["cargo test", "git status", "git push", "cargo fmt --all"];
     let passes = |c: &&str| tool(c) == (Some(0), String::new()) && new_lines().is_empty();
     let ordinary = ordinary.iter().all(passes);
-    let (code, said) = stop("false");
-    let logged = one(&new_lines(), "\tstop\tfalse\n");
-    let red = code == Some(2) && said.contains("\"false\" is not green") && logged;
-    let green = stop("true") == (Some(0), String::new()) && new_lines().is_empty();
-    BANNED.iter().for_each(|banned| drop(tool(banned)));
-    stop("false");
-    let (_, counts) = script(dir, "scripts/measure.sh", "", "");
+    let (code, said) = shell(dir, &format!("{STOP} < /dev/null"));
+    let check = "cargo test --quiet && sh scripts/receipt.sh";
+    let logged = one(&new_lines(), &format!("\tstop\t{check}\n"));
+    let red = code == Some(2) && said.contains(&format!("\"{check}\" is not green")) && logged;
+    let green = shell(dir, &format!("STOP_TEST_CMD=true {STOP} < /dev/null"))
+        == (Some(0), String::new())
+        && new_lines().is_empty();
+    BANNED.split(',').for_each(|banned| drop(tool(banned)));
+    shell(dir, &format!("{STOP} < /dev/null"));
+    let (_, counts) = shell(dir, &format!("sh {MEASURE}"));
     let counted = counts.starts_with("refusals=8\npretooluse=7\nstop=1\n");
     let rules = [
         (refused, "banned"),
@@ -141,7 +137,8 @@ fn broken_rules(dir: &Path) -> Vec<&'static str> {
 /// Copy the harness, plant each fault (file, text, new text), and see that `rule` is broken.
 fn faults_break(rule: &str, faults: &[(&str, &str, &str)]) {
     let copy = tempfile::tempdir().unwrap();
-    let make = "git clone -qn . \"$0\" && cp -R .claude scripts \"$0\"";
+    let make = "git clone -qn . \"$0\" && cp -Rp .claude scripts \"$0\" &&
+        mkdir \"$0/red\" && printf '#!/bin/sh\\nexit 1\\n' > \"$0/red/cargo\" && chmod +x \"$0/red/cargo\"";
     let mut shell = Command::new("sh");
     shell.args(["-c", make]).arg(copy.path());
     assert!(shell.status().unwrap().success());
@@ -189,7 +186,7 @@ fn falsify_hh_003_no_done_while_the_check_is_red() {
     let faults = [
         (STOP, "exit 2", "exit 0"),
         (STOP, "exit 0", "exit 2"),
-        (STOP, "if sh", "if ! sh"),
+        (STOP, "cargo test --quiet &&", "true ||"),
         (STOP, ">> \"$log\"", "> /dev/null"),
     ];
     faults_break("done", &faults);
