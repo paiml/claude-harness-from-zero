@@ -82,7 +82,7 @@ fn replay(demo: &str) -> Result<String, String> {
     let head = parts.next().unwrap_or("");
     let title = head.lines().next().unwrap_or("");
     let tag = head.split('`').nth(1).unwrap_or("");
-    let intro = format!("{title}\n\nRuns at tag `{tag}`. To type it yourself: `git checkout {tag}`, then the lines after each `$`.");
+    let intro = format!("{title}\n\nRuns at tag `{tag}`. To type it yourself: `git checkout {tag}` in a fresh clone, then the lines after each `$`.");
     let form = |p| step(p).ok_or(format!("not one quote and one block: {p}"));
     let steps = parts.map(form).collect::<Result<Vec<_>, _>>()?;
     if !title.starts_with("# Lesson ") || head != intro || steps.is_empty() {
@@ -132,7 +132,7 @@ fn a_changed_demo_is_refused() {
     for (from, to, why) in [
         ("\nrefusals=0\n", "\nrefusals=3\n", "\"refusals=3\""),
         ("\nexit=2\n", "\n", "(\"exit=2\", \"```\")"),
-        ("(`refusals=1`", "(`refusals=2`", "says `refusals=2`"),
+        ("(`refusals=0`", "(`fusals=0`", "says `fusals=0`"),
         ("(`refusals=0`)", "(`commits=1`)", "says `commits=1`"), // it prints commits=12
         ("(`refusals=0`)", "(``refusals=9``)", "says ``"),
         ("(`refusals=0`)", "", form),
@@ -141,8 +141,8 @@ fn a_changed_demo_is_refused() {
         ("$ git log", "$ echo '> 9'; true", "does not fit"),
         ("$ git log", "$ exit; true", "the shell stopped early"),
         ("`L11`", "`L99`", head),
-        ("# Lesson", "> `refusals=9`\n# Lesson", head),
-        ("\n\nRuns", "\n\n>`refusals=9`\n\nRuns", head),
+        ("# Lesson", "Lesson", head),
+        ("(`refusals=0`)", "(`scripts/measure.sh`)", "says `scripts"),
         ("each `$`.", "each `$`.\n\n~~~\nrefusals=9\n~~~", head),
         ("> You run the", "> `refusals=9`\n> You run the", form),
         ("> The log", "> `refusals=9`\n\n> The log", form),
