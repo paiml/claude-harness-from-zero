@@ -68,6 +68,11 @@ exactly 100 percent. [pmat](https://github.com/paiml/paiml-mcp-agent-toolkit) is
 (`pmat comply`, `pmat query --coverage-gaps`). A gate that can say no is the point: the gate script itself is tested in
 `tests/gate.rs`, including the failing case.
 
+## Demos
+
+A terminal demo of a lesson is a file in `demos/`, with the commands and the output they really print.
+`make check` runs them again, each in a fresh clone at its lesson tag. Another output is a red test.
+
 ## Install
 
 ```

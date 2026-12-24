@@ -1,12 +1,16 @@
 NAME ?= scratch
 WT   ?= ../tasks-claude-$(NAME)
 
-.PHONY: gate check claude-worktree claude-worktree-clean
+.PHONY: gate check tags claude-worktree claude-worktree-clean
 
 gate: check
 	sh scripts/coverage-gate.sh
 
-check:
+# The demos run at the lesson tags. A shallow clone has no tags, so fetch them once.
+tags:
+	git rev-parse -q --verify L12 > /dev/null || git fetch -q --tags --unshallow
+
+check: tags
 	cargo fmt --all -- --check
 	cargo clippy --all-targets -- -D warnings
 	cargo test
