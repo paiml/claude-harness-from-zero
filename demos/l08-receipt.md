@@ -46,7 +46,7 @@ $ head -n 7 scripts/receipt.sh
 > Now a short loop looks up a test for every ID. Nothing is missing. Six of six match. (`found 001`, `found 002`, `found 003`, `found 004`, `found 005`, `found 006`)
 
 ```console
-$ echo 'grep -q ts_$1_ tests/contract.rs && echo found $1 || echo no test falsify_ts_$1' > look.sh
+$ echo 'grep -q "^fn falsify_ts_$1_" tests/contract.rs && echo found $1 || echo no test falsify_ts_$1' > look.sh
 $ for n in $(sed -n 's/^- id: FALSIFY-TS-//p' contracts/task-store-v1.yaml); do sh look.sh $n; done
 found 001
 found 002
