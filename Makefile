@@ -6,11 +6,11 @@ WT   ?= ../tasks-claude-$(NAME)
 gate: check
 	sh scripts/coverage-gate.sh
 
-# The demos run at the lesson tags. Get them, and the whole history, when this clone has less.
+# The demos of the lessons need the lesson tags. Get them, and the whole history, when this clone has less.
 LESSON_TAGS = $(addprefix refs/tags/L,01 02 03 04 05 06 07 08 09 10 11 12)
 tags:
-	if [ "$$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --unshallow --tags --no-prune-tags origin; fi
-	git show-ref -q --verify $(LESSON_TAGS) || git fetch --tags --no-prune-tags origin
+	if [ "$$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --unshallow --tags --no-prune origin; fi
+	git show-ref -q --verify $(LESSON_TAGS) || git fetch --tags --no-prune origin
 	git show-ref -q --verify $(LESSON_TAGS) || { echo "a lesson tag (L01 to L12) is missing, also on origin" >&2; exit 1; }
 
 check: tags
