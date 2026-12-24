@@ -3,15 +3,15 @@ metadata:
   kind: pattern
   created: '2026-12-24'
   description: PreToolUse hook - a call with a banned fragment is refused and logged, every other call passes
-  references: [.claude/hooks/pretooluse-ban.sh, .claude/hooks/banned.txt]
+  references: [.claude/hooks/pretooluse-ban.sh, .claude/hooks/banned.txt, .claude/settings.json]
 equations:
   pre_tool_use:
     formula: hook(c) = 2 when a line of banned.txt stands anywhere in c, else 0
-    domain: c the whole tool call as JSON (the command, its description and the other fields), hook started in the project folder
+    domain: c the whole call of the Bash tool as JSON (command, description and the other fields), hook started in the project folder
     codomain: the exit code, 0 lets the command run and 2 refuses it
     invariants:
-    - a refusal names the banned fragment and adds one line to .claude/refusals.log
-    - an allowed call prints nothing and logs nothing
+    - a refusal names the banned fragment on stderr, where the agent reads it, and adds one line to .claude/refusals.log
+    - an allowed call prints nothing and leaves the log as it is
 proof_obligations:
 - id: PT-PRE-001
   type: precondition
@@ -26,11 +26,11 @@ proof_obligations:
 falsification_tests:
 - id: FALSIFY-PT-001
   rule: A call with a banned fragment is refused and logged
-  prediction: each of seven fragments gives exit 2, a message and one log line; eight planted faults are found
+  prediction: each line of banned.txt gives exit 2, a message and one new log line; thirteen planted faults are found
   test: cargo test --test contract falsify_pt_001 -- --nocapture
   if_fails: The agent can force-push or delete, or nobody sees that it tried
 - id: FALSIFY-PT-002
   rule: A call without a banned fragment passes
-  prediction: four ordinary calls give exit 0, no message and no log line; two planted faults are found
+  prediction: four ordinary calls give exit 0, no message and no new log line; four planted faults are found
   test: cargo test --test contract falsify_pt_002 -- --nocapture
   if_fails: The hook stands in the way of normal work and gets switched off

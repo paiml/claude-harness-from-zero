@@ -1,8 +1,8 @@
 //! One test per falsification test in the contracts of this repo.
 //! scripts/receipt.sh checks that every FALSIFY-XX-nnn id has a test named falsify_xx_nnn here.
 
-use serde_json::json;
-use std::{fs, path::Path, process::Command};
+use serde_json::{json, Value};
+use std::{fs, path::Path, process::Command, sync::Mutex};
 use tasks::{run, Error, Store};
 
 fn filled(n: u32) -> Store {
@@ -81,6 +81,8 @@ fn falsify_ts_006_save_then_load_round_trips() {
 
 const HOOK: &str = ".claude/hooks/pretooluse-ban.sh";
 const LIST: &str = ".claude/hooks/banned.txt";
+const SETTINGS: &str = ".claude/settings.json";
+const EARLIER: &str = "an earlier line of the log\n";
 const BANNED: [&str; 7] = [
     "git push --force",
     "git push -f",
@@ -91,44 +93,74 @@ const BANNED: [&str; 7] = [
     "| bash",
 ];
 
-/// Give a tool call to the hook in the project copy `dir`, as Claude Code does.
-/// Returns the exit code, the message, and the new lines of the log.
-fn hook(dir: &Path, command: &str, description: &str) -> (Option<i32>, String, String) {
+/// Give a tool call to the PreToolUse hook of the project copy `dir`: start the command that the settings name for Bash.
+/// Returns the exit code, what the hook wrote to stdout and to stderr, and the log. None: the settings name no hook.
+fn hook(dir: &Path, call: Value) -> Option<(Option<i32>, String, String, String)> {
     let log = dir.join(".claude/refusals.log");
-    let _ = fs::remove_file(&log);
-    let input = json!({"tool_input": {"command": command, "description": description}});
-    fs::write(dir.join("call.json"), input.to_string()).unwrap();
+    fs::write(&log, EARLIER).unwrap();
+    fs::write(dir.join("call.json"), call.to_string()).unwrap();
+    let settings = fs::read(dir.join(SETTINGS)).unwrap();
+    let settings: Value = serde_json::from_slice(&settings).unwrap();
+    let entries = settings["hooks"]["PreToolUse"].as_array()?;
+    let entry = entries.iter().find(|entry| entry["matcher"] == "Bash")?;
+    let command = entry["hooks"][0]["command"].as_str()?;
     let mut shell = Command::new("sh");
-    shell.args(["-c", &format!("{HOOK} < call.json 2>&1")]);
+    shell.args(["-c", &format!("{command} < call.json")]);
     shell.env_remove("CLAUDE_REFUSAL_LOG").current_dir(dir);
-    let out = shell.output().unwrap();
-    let said = String::from_utf8(out.stdout).unwrap();
-    let logged = fs::read_to_string(&log).unwrap_or_default();
-    (out.status.code(), said, logged)
+    let out = shell.env("CLAUDE_PROJECT_DIR", dir).output().unwrap();
+    let [said, why] = [out.stdout, out.stderr].map(|text| String::from_utf8(text).unwrap());
+    Some((
+        out.status.code(),
+        said,
+        why,
+        fs::read_to_string(&log).unwrap(),
+    ))
 }
 
-/// Is each banned fragment refused, named and logged, wherever it stands in the call?
+/// Is each line of the list refused, named on stderr and logged once, wherever it stands in the call?
 fn refuses_what_is_banned(dir: &Path) -> bool {
-    BANNED.iter().all(|banned| {
-        let calls = [(*banned, ""), ("git status", *banned)];
-        calls.iter().all(|(command, description)| {
-            let (code, said, logged) = hook(dir, command, description);
-            let named = said.contains(&format!("\"{banned}\" is banned"));
-            let end = format!("\tpretooluse\t{banned}\n");
-            code == Some(2) && named && logged.ends_with(&end) && logged.lines().count() == 1
+    let list = fs::read_to_string(dir.join(LIST)).unwrap();
+    let list: Vec<&str> = list
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .collect();
+    let refused = |banned: &&str, call| {
+        let Some((code, said, why, log)) = hook(dir, call) else {
+            return false;
+        };
+        let new = log.strip_prefix(EARLIER).unwrap_or_default();
+        let logged =
+            new.ends_with(&format!("\tpretooluse\t{banned}\n")) && new.lines().count() == 1;
+        let named = why.contains(&format!("\"{banned}\" is banned")) && said.is_empty();
+        code == Some(2) && named && logged
+    };
+    BANNED.iter().all(|banned| list.contains(banned))
+        && list.iter().all(|banned| {
+            refused(banned, json!({"tool_input": {"command": banned}}))
+                && refused(
+                    banned,
+                    json!({"tool_input": {"command": "git status", "description": banned}}),
+                )
+                && refused(
+                    banned,
+                    json!({"cwd": banned, "tool_input": {"command": "git status"}}),
+                )
         })
-    })
 }
 
-/// Does each ordinary call pass, without a word and without a log line?
+/// Does each ordinary call pass, without a word and without a change of the log?
 fn lets_the_rest_pass(dir: &Path) -> bool {
     let calls = ["cargo test", "git status", "git push", "cargo fmt --all"];
-    let passes = |call| hook(dir, call, "an ordinary call") == (Some(0), "".into(), "".into());
-    calls.into_iter().all(passes)
+    let quiet = Some((Some(0), "".into(), "".into(), EARLIER.into()));
+    calls
+        .iter()
+        .all(|call| hook(dir, json!({"tool_input": {"command": call}})) == quiet)
 }
 
 /// The rule holds for a copy of the real hook, and it breaks with each fault: (file, text, new text).
 fn holds_and_finds(rule: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(()); // a script that another thread still writes does not start
+    let _turn = ONE_AT_A_TIME.lock();
     let copy = tempfile::tempdir().unwrap();
     let mut cp = Command::new("cp");
     cp.args(["-Rp", ".claude"]).arg(copy.path());
@@ -150,12 +182,17 @@ fn falsify_pt_001_a_banned_call_is_refused_and_logged() {
     let faults = [
         (HOOK, "exit 2", "exit 1"),
         (HOOK, ">> \"$log\"", "> /dev/null"),
+        (HOOK, ">> \"$log\"", "> \"$log\""),
+        (HOOK, "\"$banned\" >&2", "\"$banned\""),
         (HOOK, "is banned here", "is fine"),
         (HOOK, "input=$(cat)", "input=$(sed 's/description.*//')"),
+        (HOOK, "input=$(cat)", "input=$(sed 's/.*tool_input//')"),
         (HOOK, "*\"$banned\"*", "*\" $banned\"*"),
         (HOOK, "#!/bin/sh", "#!/bin/no-such-shell"),
         (LIST, "rm -rf\n", ""),
-        (LIST, "| bash", "#| bash"),
+        (LIST, "| bash\n", "| bash\nno newline at the end"),
+        (SETTINGS, "PreToolUse", "PostToolUse"),
+        (SETTINGS, "\"Bash\"", "\"Edit\""),
     ];
     holds_and_finds(refuses_what_is_banned, &faults);
 }
@@ -165,6 +202,8 @@ fn falsify_pt_002_an_ordinary_call_passes() {
     let faults = [
         (LIST, "git push -f", "git push"),
         (HOOK, "\nexit 0", "\nexit 2"),
+        (HOOK, "\nexit 0", "\necho allowed\nexit 0"),
+        (HOOK, "\nexit 0", "\n: > \"$log\"\nexit 0"),
     ];
     holds_and_finds(lets_the_rest_pass, &faults);
 }
