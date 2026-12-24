@@ -1,6 +1,6 @@
 # Lesson 4: Sandbox and Git Worktree
 
-Runs at tag `L04`. To type it yourself: `git checkout L04`, then the lines after each `$`.
+Runs at tag `L04`. To type it yourself: `git checkout L04` in a fresh clone, then the lines after each `$`.
 
 > Here is a worktree in the terminal, from start to finish. The note comes first. Its last line matters: merge back only what you reviewed. (`Merge back only what you reviewed.`)
 
@@ -36,9 +36,9 @@ HEAD is now at 97fee04 L04: add worktree sandbox note and make target
 > The list shows two entries, your checkout and the copy. (`harness`, `tasks-claude-try-it`, `entries=2`)
 
 ```console
-$ git worktree list | sed 's|^[^ ]*/||'
-harness              97fee04 (detached HEAD)
-tasks-claude-try-it  97fee04 [claude/try-it]
+$ git worktree list | sed 's|^[^ ]*/||' | tr -s ' '
+harness 97fee04 (detached HEAD)
+tasks-claude-try-it 97fee04 [claude/try-it]
 $ echo "entries=$(git worktree list | grep -c .)"
 entries=2
 ```

@@ -1,6 +1,6 @@
 # Lesson 3: Permissions (Allow, Ask, Deny)
 
-Runs at tag `L03`. To type it yourself: `git checkout L03`, then the lines after each `$`.
+Runs at tag `L03`. To type it yourself: `git checkout L03` in a fresh clone, then the lines after each `$`.
 
 > Here is the settings file in the terminal. Git push stands alone under ask. Under deny, the fixtures appear twice: once for edit, once for write. (`Bash(git push:*)`, `Edit(tests/fixtures/**)`, `Write(tests/fixtures/**)`)
 

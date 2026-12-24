@@ -1,6 +1,6 @@
 # Lesson 2: Project Rules in CLAUDE.md
 
-Runs at tag `L02`. To type it yourself: `git checkout L02`, then the lines after each `$`.
+Runs at tag `L02`. To type it yourself: `git checkout L02` in a fresh clone, then the lines after each `$`.
 
 > Here is the rules file in the terminal. A comment says why it is short. Then come the five rules. (`Why this file is short`, `Keep functions small`)
 

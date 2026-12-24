@@ -1,6 +1,6 @@
 # Lesson 5: PreToolUse Hook Gate
 
-Runs at tag `L05`. To type it yourself: `git checkout L05`, then the lines after each `$`.
+Runs at tag `L05`. To type it yourself: `git checkout L05` in a fresh clone, then the lines after each `$`.
 
 > Now test the hook by hand, in the terminal. First, the banned list. It holds seven short pieces of text. (`git push --force`, `pieces=7`)
 
