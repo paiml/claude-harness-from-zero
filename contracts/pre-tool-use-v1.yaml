@@ -7,7 +7,7 @@ metadata:
 equations:
   pre_tool_use:
     formula: hook(c) = 2 when a fragment of banned.txt stands in the text c, else 0
-    domain: c the JSON text of a Bash call; a fragment is a line that ends with a newline, is not empty and is no comment
+    domain: c the JSON text of a Bash call, with the hook started in the project folder; a fragment is a line that ends with a newline, is not empty and is no comment
     codomain: the exit code, 0 lets the command run and 2 refuses it
     invariants:
     - a refusal names the fragment on stderr and adds one line to .claude/refusals.log
@@ -21,6 +21,6 @@ proof_obligations:
 falsification_tests:
 - id: FALSIFY-PT-001
   rule: The hook refuses, explains and logs a banned call, and it stays out of the way of the others
-  prediction: the hook of this repo keeps the rule; each of eighteen planted faults breaks it
+  prediction: the hook of this repo keeps the rule; each of nineteen planted faults breaks it
   test: cargo test --test contract falsify_pt_001 -- --nocapture
   if_fails: The agent can force-push or delete, nobody sees that it tried, or normal work is held up

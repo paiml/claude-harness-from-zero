@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
-use tasks::{run, Error, Store};
+use tasks::{run, Error, Store, Task};
 
 fn filled(n: u32) -> Store {
     let mut s = Store::default();
@@ -77,6 +77,100 @@ fn falsify_ts_006_save_then_load_round_trips() {
     assert_eq!(Store::load(&missing).unwrap(), Store::default());
 }
 
+/// One call of the program: what it prints, or why it refuses.
+fn tasks(call: &[&str], path: &Path) -> String {
+    let words: Vec<String> = call.iter().map(ToString::to_string).collect();
+    let mut out = Vec::new();
+    match run(&words, path, &mut out) {
+        Ok(()) => String::from_utf8(out).unwrap(),
+        Err(why) => format!("refused: {why}\n"),
+    }
+}
+
+/// contracts/task-store-v1.yaml as one session. Each call reads the file again.
+fn store_keeps_its_contract(tasks: impl Fn(&[&str], &Path) -> String) -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.json");
+    let session: [(&[&str], &str); 9] = [
+        (&["list"], ""),
+        (&["add", "b"], "added 1\n"),
+        (&["add", " a "], "added 2\n"),
+        (&["add", " "], "refused: task text must not be empty\n"),
+        (&["done", "9"], "refused: no task with id 9\n"),
+        (&["done", "2"], "done 2\n"),
+        (&["done", "2"], "done 2\n"),
+        (&["add", "c"], "added 3\n"),
+        (&["list"], "1 [ ] b\n2 [x] a\n3 [ ] c\n"),
+    ];
+    let mut session = session.iter();
+    session.all(|(call, answer)| tasks(call, &path) == *answer)
+}
+
+/// Each fault changes the file after a call, as a broken store would. It gets the call and the tasks before and after it.
+#[test]
+fn falsify_ts_007_a_broken_store_is_found() {
+    type Fault = fn(&[&str], &[Task], &mut Vec<Task>);
+    let faults: [(&str, Fault); 8] = [
+        ("every task gets the id 1", |_, _, after| {
+            after.iter_mut().for_each(|t| t.id = 1);
+        }),
+        ("a refused task is added", |call, _, after| {
+            if call == ["add", " "] {
+                let text = String::new();
+                after.push(Task {
+                    id: 3,
+                    text,
+                    done: false,
+                });
+            }
+        }),
+        ("an unknown id marks the first task", |call, _, after| {
+            if call == ["done", "9"] {
+                after[0].done = true;
+            }
+        }),
+        (
+            "a second done takes the mark away",
+            |call, before, after| {
+                if call[0] == "done" && before[1].done {
+                    after[1].done = false;
+                }
+            },
+        ),
+        ("done marks every task", |_, _, after| {
+            let done = after.iter().any(|t| t.done);
+            after.iter_mut().for_each(|t| t.done = done);
+        }),
+        ("a new task comes first", |call, _, after| {
+            if call[0] == "add" {
+                after.rotate_right(1);
+            }
+        }),
+        ("the last task is lost", |_, _, after| {
+            after.pop();
+        }),
+        ("the marks are lost", |_, _, after| {
+            after.iter_mut().for_each(|t| t.done = false);
+        }),
+    ];
+    assert!(
+        store_keeps_its_contract(tasks),
+        "the real store breaks the contract"
+    );
+    for (name, fault) in faults {
+        let broken = |call: &[&str], path: &Path| {
+            let before = Store::load(path).unwrap();
+            let said = tasks(call, path);
+            let mut after = Store::load(path).unwrap();
+            fault(call, &before.tasks, &mut after.tasks);
+            after.save(path).unwrap();
+            said
+        };
+        assert!(!store_keeps_its_contract(broken), "{name}: was not found");
+        println!("fault refused: {name}");
+    }
+}
+
 /// Give a tool call to the PreToolUse hook of the project copy `dir`. Returns the exit code, stdout and stderr.
 fn pre_tool_use(dir: &Path, tool_input: Value) -> (Option<i32>, String, String) {
     let call = json!({ "tool_input": tool_input }).to_string();
@@ -112,11 +206,14 @@ fn hook_keeps_its_contract(dir: &Path) -> bool {
         exit == Some(2) && said.is_empty() && named && logged && lines().lines().count() == count
     });
     let before = lines();
-    let quiet = pre_tool_use(
-        dir,
+    let nothing = (Some(0), String::new(), String::new());
+    let mut allowed = [
+        json!({"command": "cargo test"}),
         json!({"command": "cargo test", "description": "the tests"}),
-    );
-    decides && explains && quiet == (Some(0), "".into(), "".into()) && lines() == before
+    ]
+    .into_iter();
+    let quiet = allowed.all(|call| pre_tool_use(dir, call) == nothing);
+    decides && explains && quiet && lines() == before
 }
 
 #[test]
@@ -144,6 +241,11 @@ fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
             "case $input in *description*) exit 0 ;; esac; exit 2",
         ),
         (HOOK, "\nexit 0", "\nexit 2"),
+        (
+            HOOK,
+            "\nexit 0",
+            "\ncase $input in *description*) exit 0 ;; esac; exit 2",
+        ),
         (HOOK, "\nexit 0", "\necho allowed\nexit 0"),
         (HOOK, "\nexit 0", "\n: > \"$log\"\nexit 0"),
         (HOOK, ">> \"$log\"", "> /dev/null"),

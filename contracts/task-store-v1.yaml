@@ -94,6 +94,11 @@ falsification_tests:
   prediction: load(save(S)) equals S
   test: cargo test --test contract falsify_ts_006
   if_fails: The JSON file loses or changes a task
+- id: FALSIFY-TS-007
+  rule: A store that breaks one of the rules is found
+  prediction: one session of nine calls gives the expected answers; each of eight planted faults changes an answer
+  test: cargo test --test contract falsify_ts_007 -- --nocapture
+  if_fails: The tests stay green when the store is broken
 qa_gate:
   id: F-TS-001
   name: Task Store Contract
@@ -105,7 +110,7 @@ qa_gate:
   - done_idempotent
   - order
   - round_trip
-  pass_criteria: All 6 falsification tests pass and pv validate is clean
+  pass_criteria: All 7 falsification tests pass and pv validate is clean
   falsification: Reuse an id in Store::add to break FALSIFY-TS-001
 verification_summary:
   total_obligations: 6
