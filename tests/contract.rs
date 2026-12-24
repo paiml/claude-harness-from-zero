@@ -292,7 +292,7 @@ fn stop(dir: &Path, tests: i32, receipt: i32) -> (Option<i32>, String, String) {
     let hook = hook.as_str().unwrap_or("exit 9");
     let fake = r"mkdir -p bin; printf '#!/bin/sh\nexit $TESTS\n' > bin/cargo; chmod +x bin/cargo; echo 'exit $RECEIPT' > scripts/receipt.sh";
     let env = format!(
-        "export CLAUDE_PROJECT_DIR=$PWD PATH=$PWD/bin:$PATH TESTS={tests} RECEIPT={receipt}"
+        "export CLAUDE_PROJECT_DIR=\"$PWD\" PATH=\"$PWD/bin:$PATH\" TESTS={tests} RECEIPT={receipt}"
     );
     sh(dir, &format!("{fake}; {env}; {hook} < /dev/null"))
 }
