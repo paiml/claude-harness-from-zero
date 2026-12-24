@@ -6,10 +6,12 @@ WT   ?= ../tasks-claude-$(NAME)
 gate: check
 	sh scripts/coverage-gate.sh
 
-# The demos run at the lesson tags. Fetch them, and the whole history, when this clone has less.
+# The demos run at the lesson tags L01 to L12. Fetch them, and the whole history, when this clone has less.
+COUNT_TAGS = git tag -l 'L[01][0-9]' | wc -l
 tags:
 	if [ "$$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --tags --unshallow; fi
-	git rev-parse -q --verify L12 > /dev/null || git fetch -q --tags
+	[ "$$($(COUNT_TAGS))" -eq 12 ] || git fetch -q --tags
+	[ "$$($(COUNT_TAGS))" -eq 12 ] || { echo "origin does not have the lesson tags L01 to L12" >&2; exit 1; }
 
 check: tags
 	cargo fmt --all -- --check
