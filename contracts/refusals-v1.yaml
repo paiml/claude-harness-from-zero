@@ -1,0 +1,41 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-24'
+  description: Stop hook and measure script - an early "done" is refused with a reason, and every refusal is counted once
+  references: [.claude/hooks/stop-tests-green.sh, .claude/settings.json, scripts/measure.sh]
+equations:
+  stop:
+    formula: stop(t, r) = 0 when the tests t and the receipt r are green, else 2
+    domain: t the result of cargo test, r the result of scripts/receipt.sh, with the hook started in the project folder
+    codomain: the exit code, 0 lets the agent stop and 2 sends it back to work
+    invariants:
+    - a refusal names the check on stderr and adds one line to .claude/refusals.log
+    - when both are green the hook prints nothing and leaves the log as it is
+  measure:
+    formula: refusals = pretooluse + stop
+    domain: the lines that both hooks wrote into .claude/refusals.log, or no such file
+    codomain: three counts
+    invariants: [each refusal is counted once, under the name of its hook]
+proof_obligations:
+- id: RF-PRE-001
+  type: precondition
+  property: The agent cannot stop while the tests or the receipt are red
+  formal: stop(t, r) = 0 iff green(t) and green(r)
+  applies_to: stop
+- id: RF-INV-002
+  type: invariant
+  property: The numbers of the measure script are the refusals that happened
+  formal: pretooluse = refusals of the PreToolUse hook, stop = refusals of the Stop hook, refusals = pretooluse + stop
+  applies_to: measure
+falsification_tests:
+- id: FALSIFY-RF-001
+  rule: No early done
+  prediction: red tests or a red receipt give exit code 2, the reason and one log line; each of twelve planted faults is found
+  test: cargo test --test contract falsify_rf_001 -- --nocapture
+  if_fails: The agent says done while the tests are red
+- id: FALSIFY-RF-002
+  rule: Each refusal is counted once
+  prediction: the script counts 0, then 2, then 3 refusals of the real hooks; each of seven planted faults is found
+  test: cargo test --test contract falsify_rf_002 -- --nocapture
+  if_fails: The numbers of the measure script say nothing about the harness
