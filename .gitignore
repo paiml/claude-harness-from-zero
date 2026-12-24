@@ -4,3 +4,4 @@ target/
 .pmat-work/
 .pmat-metrics/
 .claude/refusals.log
+contracts/.pv/
