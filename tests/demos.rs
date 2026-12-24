@@ -23,29 +23,30 @@ fn step(part: &str) -> Option<(&str, &str)> {
 /// Run the commands in one shell, in a clone at `tag`. Returns what each one prints.
 fn run<'a>(commands: impl Iterator<Item = &'a str>, tag: &str) -> Vec<String> {
     let dir = tempfile::tempdir().unwrap();
-    let repo = env!("CARGO_MANIFEST_DIR");
     let steps: String = commands.map(|c| format!("printf '\\036'\n{c}\n")).collect();
-    let get = format!("git clone -qn '{repo}' harness && cd harness && git checkout -q tags/{tag}");
-    let script = format!("exec 2>&1; export HOME=\"$PWD\"\n{get} || exit\n{steps}printf '\\036'");
+    let get = r#"exec 2>&1; export HOME="$PWD"; git clone -qn "$0" harness && cd harness && git checkout -q "tags/$1" || exit"#;
+    let script = format!("{get}\n{steps}printf '\\036'");
     let clean = ["-i", "PATH=/usr/bin:/bin", "LC_ALL=C", "TZ=UTC", "sh", "-c"];
     let mut shell = Command::new("env");
-    shell.args(clean).arg(script).current_dir(&dir);
-    let out = shell.stdin(Stdio::null()).output().unwrap();
-    let text = String::from_utf8(out.stdout).unwrap();
+    shell.args(clean).arg(script).stdin(Stdio::null());
+    shell
+        .args([env!("CARGO_MANIFEST_DIR"), tag])
+        .current_dir(&dir);
+    let text = String::from_utf8(shell.output().unwrap().stdout).unwrap();
     let outputs = text.split_terminator('\u{1e}').skip(1);
     outputs.map(hide_times).collect()
 }
 
 /// `2026-01-31T12:00:00Z` becomes `<time>`: a time is the only thing that may differ.
 fn hide_times(text: &str) -> String {
-    let fits = |(c, p): (u8, &u8)| (*p == b'd' && c.is_ascii_digit()) || c == *p;
-    let is_time = |w: &str| w.bytes().zip(b"dddd-dd-ddTdd:dd:ddZ").all(fits);
+    let fits = |(c, p): (u8, &u8)| c == *p || (*p == b'0' && c.is_ascii_digit());
+    let is_time = |w: &str| w.bytes().zip(b"0000-00-00T00:00:00Z").all(fits);
     let words = text.split_inclusive(['\t', ' ', '\n']);
-    let hidden = words.map(|w| match w.get(..20) {
+    let hide = |w: &str| match w.get(..20) {
         Some(t) if is_time(t) => format!("<time>{}", &w[20..]),
-        _ => w.to_string(),
-    });
-    hidden.collect()
+        _ => w.replace("<time>", "(time)"),
+    };
+    words.map(hide).collect()
 }
 
 /// Does an output line hold `claim` as whole words? `commits=1` is not in `commits=12`.
@@ -92,7 +93,8 @@ fn replay(demo: &str) -> Result<String, String> {
     for (quote, block) in steps {
         fresh += &record(quote, block, &mut outputs)?;
     }
-    Ok(fresh + "\n")
+    let extra = outputs.next().map(|_| "a mark in an output".into());
+    extra.map_or(Ok(fresh + "\n"), Err)
 }
 
 /// The recorded demo is, letter by letter, what a run prints today.
@@ -122,26 +124,23 @@ fn every_demo_prints_what_its_file_says() {
 fn a_changed_demo_is_refused() {
     let good = include_str!("../demos/l11-measure.md");
     assert_eq!(check(good), Ok(()));
-    let head = "not a title, a tag and steps";
-    let form = "not one quote and one block";
     for (from, to, why) in [
         ("\nrefusals=0\n", "\nrefusals=3\n", "\"refusals=3\""),
-        ("\nexit=2\n", "\n", "(\"exit=2\", \"```\")"),
+        ("$ cat .cl", "$ sed 's/2.*Z/<time>/' .cl", "(time)"),
         ("(`refusals=0`", "(`fusals=0`", "says `fusals=0`"),
         ("`exit=2`)", "`exit=7`)", "says `exit=7`"),
         ("(`refusals=0`)", "(`commits=1`)", "says `commits=1`"), // it prints commits=12
         ("`exit=2`)", "``exit=7``)", "says ``"),
-        ("(`refusals=0`)", "", form),
+        ("(`refusals=0`)", "", "one block"),
         ("git push --force\"}}'", "ls\"}}'", "says `\"git push"),
         ("$ git log", "$ printf x; true", "does not fit"),
         ("$ git log", "$ echo '> 9'; true", "does not fit"),
         ("$ git log", "$ exit; true", "the shell stopped early"),
-        ("`L11`", "`L99`", head),
-        ("# Lesson", "Lesson", head),
+        ("# Lesson", "Lesson", "a title"),
         ("(`refusals=0`)", "(`scripts/measure.sh`)", "says `scripts"),
-        ("each `$`.", "each `$`.\n\n~~~\nrefusals=9\n~~~", head),
-        ("> You run the", "> `refusals=9`\n> You run the", form),
-        ("```\n\n> Now", "```\n> Now", form),
+        ("each `$`.", "each `$`.\n\n~~~\nrefusals=9\n~~~", "a title"),
+        ("> You run", "> `refusals=9`\n> You run", "one block"),
+        ("```\n\n> Now", "```\n> Now", "one block"),
         ("\nrefusals=0\n", "\nrefusals=0\r\n", "recorded): None"),
     ] {
         let bad = good.replacen(from, to, 1);
@@ -149,10 +148,11 @@ fn a_changed_demo_is_refused() {
         let said = check(&bad).expect_err(to);
         assert!(said.contains(why), "{to:?} was refused, but for: {said}");
     }
-    for end in ["\n", "\n> `refusals=9`\n", "refusals=9\n"] {
+    let hides = "\n> x (`ok`)\n\n```console\n$ printf 'ok\\n\\036'\nok\n$ echo lost\n```\n";
+    for end in [hides, "\n", "\n> `refusals=9`\n", "refusals=9\n"] {
         let bad = format!("{good}{end}");
         assert!(check(&bad).is_err(), "not refused: {end}");
     }
     let title = &good[..good.find("\n>").unwrap()];
-    assert!(check(title).unwrap_err().contains(head));
+    assert!(check(title).unwrap_err().contains("a title"));
 }
