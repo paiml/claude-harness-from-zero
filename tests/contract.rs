@@ -1,6 +1,8 @@
-//! One test per falsification test in contracts/task-store-v1.yaml.
-//! scripts/receipt.sh checks that every FALSIFY-TS-nnn id has a test named falsify_ts_nnn here.
+//! One test per falsification test in the contracts of this repo.
+//! scripts/receipt.sh checks that every FALSIFY-XX-nnn id has a test named falsify_xx_nnn here.
 
+use serde_json::{json, Value};
+use std::{fs, path::Path, process::Command};
 use tasks::{run, Error, Store};
 
 fn filled(n: u32) -> Store {
@@ -73,4 +75,93 @@ fn falsify_ts_006_save_then_load_round_trips() {
     // a missing file loads as the empty store
     let missing = dir.path().join("absent.json");
     assert_eq!(Store::load(&missing).unwrap(), Store::default());
+}
+
+/// Give a tool call to the PreToolUse hook of the project copy `dir`. Returns what it wrote to stdout and to stderr.
+fn pre_tool_use(dir: &Path, tool_input: Value) -> (String, String) {
+    let call = json!({ "tool_input": tool_input }).to_string();
+    fs::write(dir.join("call.json"), call).unwrap();
+    let mut shell = Command::new("sh");
+    shell.args(["-c", ".claude/hooks/pretooluse-ban.sh < call.json"]);
+    shell.env_remove("CLAUDE_REFUSAL_LOG").current_dir(dir);
+    let out = shell.output().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (text(out.stdout), text(out.stderr))
+}
+
+/// contracts/pre-tool-use-v1.yaml. The lab check proves the exit codes and the settings; the reason and the log are read
+/// here. The first refusal makes the log, the second one adds to it, and an allowed call leaves it alone.
+fn hook_keeps_its_contract(dir: &Path) -> bool {
+    let mut check = Command::new("sh");
+    check.arg("lab/check.sh").env("LAB_STARTER", dir);
+    let decides = check.output().unwrap().status.success();
+    let log = dir.join(".claude/refusals.log");
+    let _ = fs::remove_file(&log);
+    let lines = || fs::read_to_string(&log).unwrap_or_default();
+    let calls = [
+        json!({"command": "rm -rf target"}),
+        json!({"command": "git status", "description": "then rm -rf target"}),
+    ];
+    let explains = (1..).zip(calls).all(|(count, call)| {
+        let (said, why) = pre_tool_use(dir, call);
+        let logged = lines()
+            .lines()
+            .filter(|l| l.ends_with("\tpretooluse\trm -rf"))
+            .count();
+        said.is_empty() && why.contains("\"rm -rf\" is banned") && logged == count
+    });
+    let before = lines();
+    let quiet = pre_tool_use(dir, json!({"command": "cargo test"}));
+    decides && explains && quiet == ("".into(), "".into()) && lines() == before
+}
+
+#[test]
+fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
+    const HOOK: &str = ".claude/hooks/pretooluse-ban.sh";
+    const LIST: &str = ".claude/hooks/banned.txt";
+    const SETTINGS: &str = ".claude/settings.json";
+    let copy = tempfile::tempdir().unwrap();
+    let mut cp = Command::new("cp");
+    assert!(cp
+        .args(["-Rp", ".claude"])
+        .arg(copy.path())
+        .status()
+        .unwrap()
+        .success());
+    assert!(
+        hook_keeps_its_contract(copy.path()),
+        "the real hook breaks the contract"
+    );
+    for (file, from, to) in [
+        (HOOK, "exit 2", "exit 1"),
+        (HOOK, "\nexit 0", "\nexit 2"),
+        (HOOK, "\nexit 0", "\necho allowed\nexit 0"),
+        (HOOK, "\nexit 0", "\n: > \"$log\"\nexit 0"),
+        (HOOK, ">> \"$log\"", "> /dev/null"),
+        (HOOK, ">> \"$log\"", "> \"$log\""),
+        (HOOK, "\"$banned\" >&2", "\"$banned\""),
+        (HOOK, "is banned here", "is fine"),
+        (HOOK, "input=$(cat)", "input=$(sed 's/description.*//')"),
+        (HOOK, "*\"$banned\"*", "*\" $banned\"*"),
+        (HOOK, "#!/bin/sh", "#!/bin/no-such-shell"),
+        (LIST, "--no-verify\n", ""),
+        (LIST, "git push -f", "git push"),
+        (SETTINGS, "PreToolUse", "PostToolUse"),
+        (
+            SETTINGS,
+            "{\n  \"permissions\"",
+            "{\n  \"disableAllHooks\": true,\n  \"permissions\"",
+        ),
+    ] {
+        let path = copy.path().join(file);
+        let real = fs::read_to_string(&path).unwrap();
+        assert!(real.contains(from), "{file} does not hold {from:?}");
+        fs::write(&path, real.replace(from, to)).unwrap();
+        assert!(
+            !hook_keeps_its_contract(copy.path()),
+            "{file}: {to:?} was not found"
+        );
+        println!("fault refused: {file}: {from:?} -> {to:?}");
+        fs::write(&path, real).unwrap();
+    }
 }

@@ -1,0 +1,26 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-24'
+  description: PreToolUse hook - a call with a banned fragment is refused with a reason and logged, other calls pass
+  references: [.claude/hooks/pretooluse-ban.sh, .claude/hooks/banned.txt, .claude/settings.json, lab/check.sh]
+equations:
+  pre_tool_use:
+    formula: hook(c) = 2 when a fragment of banned.txt stands in the text c, else 0
+    domain: c the JSON text of a Bash call; a fragment is a line that ends with a newline, is not empty and is no comment
+    codomain: the exit code, 0 lets the command run and 2 refuses it
+    invariants:
+    - a refusal names the fragment on stderr and adds one line to .claude/refusals.log
+    - an allowed call prints nothing and leaves the log as it is
+proof_obligations:
+- id: PT-PRE-001
+  type: precondition
+  property: A call with a banned fragment does not run, and the refusal is logged; every other call runs
+  formal: (banned(c) implies hook(c) = 2 and log' = log + 1) and (not banned(c) implies hook(c) = 0 and log' = log)
+  applies_to: pre_tool_use
+falsification_tests:
+- id: FALSIFY-PT-001
+  rule: The hook refuses, explains and logs a banned call, and it stays out of the way of the others
+  prediction: the hook of this repo keeps the rule; each of fifteen planted faults breaks it
+  test: cargo test --test contract falsify_pt_001 -- --nocapture
+  if_fails: The agent can force-push or delete, nobody sees that it tried, or normal work is held up
