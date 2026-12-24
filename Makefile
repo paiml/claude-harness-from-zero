@@ -6,9 +6,10 @@ WT   ?= ../tasks-claude-$(NAME)
 gate: check
 	sh scripts/coverage-gate.sh
 
-# A shallow clone, like the one of the CI, has no lesson tags. Get the whole history; the tags come with it.
+# A shallow clone, like the one of the CI, has no lesson tags. Get all branches with their whole history; the tags on them come too.
 history:
-	if [ -f .git/shallow ]; then git fetch --unshallow --no-prune origin; fi
+	if [ -e .git ] && [ "$$(git rev-parse --is-shallow-repository)" = true ]; then \
+	  git fetch --unshallow --no-prune --refmap= origin '+refs/heads/*:refs/remotes/origin/*'; fi
 
 check: history
 	cargo fmt --all -- --check
