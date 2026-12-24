@@ -1,6 +1,6 @@
 # Lesson 7: Coverage and Comply Gate
 
-Runs at tag `L07`. To type it yourself: `git checkout L07`, then the lines after each `$`.
+Runs at tag `L07`. To type it yourself: `git checkout L07` in a fresh clone, then the lines after each `$`.
 
 > Lesson 7 adds one command, make gate. First, it runs make check. Only then does it run the gate script. (`gate: check`, `sh scripts/coverage-gate.sh`)
 

@@ -1,6 +1,6 @@
 # Lesson 8: Provable Contracts and Receipts
 
-Runs at tag `L08`. To type it yourself: `git checkout L08`, then the lines after each `$`.
+Runs at tag `L08`. To type it yourself: `git checkout L08` in a fresh clone, then the lines after each `$`.
 
 > Here is the contract in the terminal. It lists six falsification IDs. (`FALSIFY-TS-001`, `FALSIFY-TS-006`, `ids=6`)
 

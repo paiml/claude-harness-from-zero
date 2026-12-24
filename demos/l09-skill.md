@@ -1,6 +1,6 @@
 # Lesson 9: Skill (add-feature-test-first)
 
-Runs at tag `L09`. To type it yourself: `git checkout L09`, then the lines after each `$`.
+Runs at tag `L09`. To type it yourself: `git checkout L09` in a fresh clone, then the lines after each `$`.
 
 > Here is the skill in the terminal. You list the folder and find that one file. (`SKILL.md`, `files=1`)
 

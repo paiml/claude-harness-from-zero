@@ -1,6 +1,6 @@
 # Lesson 6: Stop Hook (Done Means Green)
 
-Runs at tag `L06`. To type it yourself: `git checkout L06`, then the lines after each `$`.
+Runs at tag `L06`. To type it yourself: `git checkout L06` in a fresh clone, then the lines after each `$`.
 
 > Here is the stop hook in the terminal. The script is short, and its last line is exit two. (`lines=16`, `last: exit 2`)
 

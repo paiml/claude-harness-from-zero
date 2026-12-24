@@ -1,6 +1,6 @@
 # Lesson 12: Team Rollout Checklist and Lab
 
-Runs at tag `L12`. To type it yourself: `git checkout L12`, then the lines after each `$`.
+Runs at tag `L12`. To type it yourself: `git checkout L12` in a fresh clone, then the lines after each `$`.
 
 > Here is the repo in the terminal. First come the five rollout headings. (`Before the first session`, `Hooks and gates`, `People`, `Measure after two weeks`, `Stop rules`)
 

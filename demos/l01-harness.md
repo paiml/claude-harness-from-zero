@@ -1,6 +1,6 @@
 # Lesson 1: What a Harness Is
 
-Runs at tag `L01`. To type it yourself: `git checkout L01`, then the lines after each `$`.
+Runs at tag `L01`. To type it yourself: `git checkout L01` in a fresh clone, then the lines after each `$`.
 
 > Now look at the project in the terminal. First, it is bare, with no agent files. (`Cargo.toml`, `src`, `tests`)
 

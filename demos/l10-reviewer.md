@@ -1,6 +1,6 @@
 # Lesson 10: Subagent (Narrow-Scope Reviewer)
 
-Runs at tag `L10`. To type it yourself: `git checkout L10`, then the lines after each `$`.
+Runs at tag `L10`. To type it yourself: `git checkout L10` in a fresh clone, then the lines after each `$`.
 
 > Here is the reviewer in the terminal. It is one file in dot claude slash agents. (`reviewer.md`, `files=1`)
 

@@ -1,6 +1,6 @@
 # Lesson 11: Measuring Harness Impact
 
-Runs at tag `L11`. To type it yourself: `git checkout L11`, then the lines after each `$`.
+Runs at tag `L11`. To type it yourself: `git checkout L11` in a fresh clone, then the lines after each `$`.
 
 > You run the measure script first. Refusals are at zero, and that is your baseline. (`refusals=0`)
 
