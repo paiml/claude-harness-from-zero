@@ -6,9 +6,10 @@ WT   ?= ../tasks-claude-$(NAME)
 gate: check
 	sh scripts/coverage-gate.sh
 
-# The demos run at the lesson tags. A shallow clone has no tags, so fetch them once.
+# The demos run at the lesson tags. Fetch them, and the whole history, when this clone has less.
 tags:
-	git rev-parse -q --verify L12 > /dev/null || git fetch -q --tags --unshallow
+	if [ "$$(git rev-parse --is-shallow-repository)" = true ]; then git fetch -q --tags --unshallow; fi
+	git rev-parse -q --verify L12 > /dev/null || git fetch -q --tags
 
 check: tags
 	cargo fmt --all -- --check

@@ -70,8 +70,8 @@ exactly 100 percent. [pmat](https://github.com/paiml/paiml-mcp-agent-toolkit) is
 
 ## Demos
 
-A terminal demo of a lesson is a file in `demos/`, with the commands and the output they really print.
-`make check` runs them again, each in a fresh clone at its lesson tag. Another output is a red test.
+A terminal demo of a lesson is a file in `demos/`: the commands and what they really print. `make check` runs it again
+in a fresh clone at the lesson tag. Another output is a red test.
 
 ## Install
 
