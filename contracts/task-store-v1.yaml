@@ -67,32 +67,32 @@ falsification_tests:
 - id: FALSIFY-TS-001
   rule: Ids are unique and strictly increase
   prediction: ten adds give ids 1..10 in order
-  test: tests/contract.rs falsify_ts_001
+  test: cargo test --test contract falsify_ts_001
   if_fails: Two tasks share an id, so done would mark the wrong one
 - id: FALSIFY-TS-002
   rule: Blank text rejected
   prediction: add of blank text returns EmptyText and the store is unchanged
-  test: tests/contract.rs falsify_ts_002
+  test: cargo test --test contract falsify_ts_002
   if_fails: Empty tasks reach the file
 - id: FALSIFY-TS-003
   rule: Unknown id rejected
   prediction: done of an unknown id returns NotFound and the store is unchanged
-  test: tests/contract.rs falsify_ts_003
+  test: cargo test --test contract falsify_ts_003
   if_fails: done silently succeeds on a task that does not exist
 - id: FALSIFY-TS-004
   rule: Done is idempotent
   prediction: done twice equals done once
-  test: tests/contract.rs falsify_ts_004
+  test: cargo test --test contract falsify_ts_004
   if_fails: A second done changes the store
 - id: FALSIFY-TS-005
   rule: List order is insertion order
   prediction: list prints tasks in the order they were added
-  test: tests/contract.rs falsify_ts_005
+  test: cargo test --test contract falsify_ts_005
   if_fails: Tasks are reordered
 - id: FALSIFY-TS-006
   rule: Save then load round trip
   prediction: load(save(S)) equals S
-  test: tests/contract.rs falsify_ts_006
+  test: cargo test --test contract falsify_ts_006
   if_fails: The JSON file loses or changes a task
 qa_gate:
   id: F-TS-001
