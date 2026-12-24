@@ -365,9 +365,11 @@ fn measure_keeps_its_contract(dir: &Path) -> bool {
     pre_tool_use(dir, json!({"command": "rm -rf target"}));
     pre_tool_use(dir, json!({"command": "echo no | sh"}));
     let two = counts(2, 2, 0);
+    stop(dir, 1, 0);
+    let three = counts(3, 2, 1);
     let check = "STOP_TEST_CMD=pretooluse"; // no such command, so it is red; the log line holds the other name too
     sh(dir, &format!("{check} {STOP} < /dev/null"));
-    none && two && counts(3, 2, 1)
+    none && two && three && counts(4, 2, 2)
 }
 
 #[test]

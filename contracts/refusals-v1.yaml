@@ -36,6 +36,6 @@ falsification_tests:
   if_fails: The agent says done while the tests are red
 - id: FALSIFY-RF-002
   rule: Each refusal is counted once
-  prediction: the script counts 0, then 2, then 3 refusals of the real hooks; each of eight planted faults is found
+  prediction: the script counts 0, then 2, then 3, then 4 refusals of the real hooks; each of eight planted faults is found
   test: cargo test --test contract falsify_rf_002 -- --nocapture
   if_fails: The numbers of the measure script say nothing about the harness
