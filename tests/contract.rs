@@ -171,16 +171,22 @@ fn falsify_ts_007_a_broken_store_is_found() {
     }
 }
 
-/// Give a tool call to the PreToolUse hook of the project copy `dir`. Returns the exit code, stdout and stderr.
+/// Run a line of the shell in the project copy `dir`. Returns the exit code, stdout and stderr.
+fn sh(dir: &Path, line: &str) -> (Option<i32>, String, String) {
+    let mut shell = Command::new("sh");
+    for name in ["CLAUDE_REFUSAL_LOG", "REFUSAL_LOG", "STOP_TEST_CMD"] {
+        shell.env_remove(name);
+    }
+    let out = shell.args(["-c", line]).current_dir(dir).output().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (out.status.code(), text(out.stdout), text(out.stderr))
+}
+
+/// Give a tool call to the PreToolUse hook of the project copy `dir`.
 fn pre_tool_use(dir: &Path, tool_input: Value) -> (Option<i32>, String, String) {
     let call = json!({ "tool_input": tool_input }).to_string();
     fs::write(dir.join("call.json"), call).unwrap();
-    let mut shell = Command::new("sh");
-    shell.args(["-c", ".claude/hooks/pretooluse-ban.sh < call.json"]);
-    shell.env_remove("CLAUDE_REFUSAL_LOG").current_dir(dir);
-    let out = shell.output().unwrap();
-    let text = |bytes| String::from_utf8(bytes).unwrap();
-    (out.status.code(), text(out.stdout), text(out.stderr))
+    sh(dir, ".claude/hooks/pretooluse-ban.sh < call.json")
 }
 
 /// contracts/pre-tool-use-v1.yaml. The lab check proves the exit codes and the settings; the reason and the log are read
@@ -216,24 +222,33 @@ fn hook_keeps_its_contract(dir: &Path) -> bool {
     decides && explains && quiet && lines() == before
 }
 
-#[test]
-fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
-    const HOOK: &str = ".claude/hooks/pretooluse-ban.sh";
-    const LIST: &str = ".claude/hooks/banned.txt";
-    const SETTINGS: &str = ".claude/settings.json";
+const HOOK: &str = ".claude/hooks/pretooluse-ban.sh";
+const LIST: &str = ".claude/hooks/banned.txt";
+const SETTINGS: &str = ".claude/settings.json";
+const STOP: &str = ".claude/hooks/stop-tests-green.sh";
+const MEASURE: &str = "scripts/measure.sh";
+
+/// The real harness must keep the contract. A copy with a planted fault (file, text, new text) must break it.
+fn faults_are_found(keeps: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
     let copy = tempfile::tempdir().unwrap();
     let mut cp = Command::new("cp");
-    assert!(cp
-        .args(["-Rp", ".claude"])
-        .arg(copy.path())
-        .status()
-        .unwrap()
-        .success());
-    assert!(
-        hook_keeps_its_contract(copy.path()),
-        "the real hook breaks the contract"
-    );
-    for (file, from, to) in [
+    cp.args(["-Rp", ".claude", "scripts"]).arg(copy.path());
+    assert!(cp.status().unwrap().success());
+    assert!(keeps(copy.path()), "the real harness breaks the contract");
+    for (file, from, to) in faults {
+        let path = copy.path().join(file);
+        let real = fs::read_to_string(&path).unwrap();
+        assert!(real.contains(from), "{file} does not hold {from:?}");
+        fs::write(&path, real.replace(from, to)).unwrap();
+        assert!(!keeps(copy.path()), "{file}: {to:?} was not found");
+        println!("fault refused: {file}: {from:?} -> {to:?}");
+        fs::write(&path, real).unwrap();
+    }
+}
+
+#[test]
+fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
+    let faults = [
         (HOOK, "exit 2", "exit 1"),
         (
             HOOK,
@@ -265,16 +280,89 @@ fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
             "{\n  \"permissions\"",
             "{\n  \"disableAllHooks\": true,\n  \"permissions\"",
         ),
-    ] {
-        let path = copy.path().join(file);
-        let real = fs::read_to_string(&path).unwrap();
-        assert!(real.contains(from), "{file} does not hold {from:?}");
-        fs::write(&path, real.replace(from, to)).unwrap();
-        assert!(
-            !hook_keeps_its_contract(copy.path()),
-            "{file}: {to:?} was not found"
-        );
-        println!("fault refused: {file}: {from:?} -> {to:?}");
-        fs::write(&path, real).unwrap();
-    }
+    ];
+    faults_are_found(hook_keeps_its_contract, &faults);
+}
+
+/// Let the agent stop, as the settings say it. The exit codes of the tests and of the receipt are given.
+fn stop(dir: &Path, tests: i32, receipt: i32) -> (Option<i32>, String, String) {
+    let settings = fs::read_to_string(dir.join(SETTINGS)).unwrap();
+    let settings: Value = serde_json::from_str(&settings).unwrap();
+    let hook = &settings["hooks"]["Stop"][0]["hooks"][0]["command"];
+    let hook = hook.as_str().unwrap_or("exit 9");
+    let fake = r"mkdir -p bin; printf '#!/bin/sh\nexit $TESTS\n' > bin/cargo; chmod +x bin/cargo; echo 'exit $RECEIPT' > scripts/receipt.sh";
+    let env = format!(
+        "export CLAUDE_PROJECT_DIR=\"$PWD\" PATH=\"$PWD/bin:$PATH\" TESTS={tests} RECEIPT={receipt}"
+    );
+    sh(dir, &format!("{fake}; {env}; {hook} < /dev/null"))
+}
+
+/// contracts/refusals-v1.yaml, the Stop hook.
+fn stop_keeps_its_contract(dir: &Path) -> bool {
+    const CHECK: &str = "cargo test --quiet && sh scripts/receipt.sh";
+    let log = dir.join(".claude/refusals.log");
+    let _ = fs::remove_file(&log);
+    let lines = || fs::read_to_string(&log).unwrap_or_default();
+    let refuses = (1..)
+        .zip([(1, 0), (0, 1)])
+        .all(|(count, (tests, receipt))| {
+            let (exit, said, why) = stop(dir, tests, receipt);
+            let named = why.contains(&format!("\"{CHECK}\" is not green"));
+            let logged = lines().ends_with(&format!("\tstop\t{CHECK}\n"));
+            exit == Some(2)
+                && said.is_empty()
+                && named
+                && logged
+                && lines().lines().count() == count
+        });
+    let before = lines();
+    refuses && stop(dir, 0, 0) == (Some(0), "".into(), "".into()) && lines() == before
+}
+
+#[test]
+fn falsify_rf_001_no_done_while_the_check_is_red() {
+    let faults = [
+        (STOP, "exit 2", "exit 1"),
+        (STOP, "exit 2", "exit 0"),
+        (STOP, "  exit 0", "  exit 2"),
+        (STOP, "  exit 0", "  echo done; exit 0"),
+        (STOP, "cargo test --quiet && ", ""),
+        (STOP, " && sh scripts/receipt.sh", ""),
+        (STOP, " && ", " || "),
+        (STOP, "is not green", "is green"),
+        (STOP, "\"$cmd\" >&2", "\"$cmd\""),
+        (STOP, ">> \"$log\"", "> /dev/null"),
+        (STOP, ">> \"$log\"", "> \"$log\""),
+        (SETTINGS, "\"Stop\"", "\"SubagentStop\""),
+    ];
+    faults_are_found(stop_keeps_its_contract, &faults);
+}
+
+/// contracts/refusals-v1.yaml, the measure script. The real hooks write the log. There is no history here.
+fn measure_keeps_its_contract(dir: &Path) -> bool {
+    let _ = fs::remove_file(dir.join(".claude/refusals.log"));
+    let counts = |all: i32, pre: i32, stop: i32| {
+        let (_, said, _) = sh(dir, "git() { :; }; . scripts/measure.sh");
+        said.starts_with(&format!("refusals={all}\npretooluse={pre}\nstop={stop}\n"))
+    };
+    let none = counts(0, 0, 0);
+    pre_tool_use(dir, json!({"command": "rm -rf target"}));
+    pre_tool_use(dir, json!({"command": "echo stop | sh"}));
+    let two = counts(2, 2, 0);
+    stop(dir, 1, 0);
+    none && two && counts(3, 2, 1)
+}
+
+#[test]
+fn falsify_rf_002_each_refusal_is_counted_once() {
+    let faults = [
+        (MEASURE, "pre + stop", "pre + pre"),
+        (MEASURE, "$2 == stage", "$2 != stage"),
+        (MEASURE, "n + 0", "n"),
+        (MEASURE, "echo 0", "echo 1"),
+        (MEASURE, ".claude/refusals.log", "refusals.log"),
+        (HOOK, ".claude/refusals.log", "refusals.log"),
+        (STOP, ".claude/refusals.log", "refusals.log"),
+    ];
+    faults_are_found(measure_keeps_its_contract, &faults);
 }
