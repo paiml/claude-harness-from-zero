@@ -21,7 +21,7 @@ serde_json = "1"
 [dev-dependencies]
 tempfile = "3"
 
-# Smaller test binaries: line numbers in a backtrace, no more debug data than that.
+# Smaller builds: line numbers for this package in a backtrace, no debug data for the others.
 [profile.dev]
 debug = "line-tables-only"
 
