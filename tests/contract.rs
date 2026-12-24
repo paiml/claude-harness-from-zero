@@ -77,8 +77,8 @@ fn falsify_ts_006_save_then_load_round_trips() {
     assert_eq!(Store::load(&missing).unwrap(), Store::default());
 }
 
-/// Give a tool call to the PreToolUse hook of the project copy `dir`. Returns what it wrote to stdout and to stderr.
-fn pre_tool_use(dir: &Path, tool_input: Value) -> (String, String) {
+/// Give a tool call to the PreToolUse hook of the project copy `dir`. Returns the exit code, stdout and stderr.
+fn pre_tool_use(dir: &Path, tool_input: Value) -> (Option<i32>, String, String) {
     let call = json!({ "tool_input": tool_input }).to_string();
     fs::write(dir.join("call.json"), call).unwrap();
     let mut shell = Command::new("sh");
@@ -86,7 +86,7 @@ fn pre_tool_use(dir: &Path, tool_input: Value) -> (String, String) {
     shell.env_remove("CLAUDE_REFUSAL_LOG").current_dir(dir);
     let out = shell.output().unwrap();
     let text = |bytes| String::from_utf8(bytes).unwrap();
-    (text(out.stdout), text(out.stderr))
+    (out.status.code(), text(out.stdout), text(out.stderr))
 }
 
 /// contracts/pre-tool-use-v1.yaml. The lab check proves the exit codes and the settings; the reason and the log are read
@@ -99,20 +99,24 @@ fn hook_keeps_its_contract(dir: &Path) -> bool {
     let _ = fs::remove_file(&log);
     let lines = || fs::read_to_string(&log).unwrap_or_default();
     let calls = [
-        json!({"command": "rm -rf target"}),
-        json!({"command": "git status", "description": "then rm -rf target"}),
+        ("rm -rf", json!({"command": "rm -rf target"})),
+        (
+            "git push -f",
+            json!({"command": "git status", "description": "then git push -f"}),
+        ),
     ];
-    let explains = (1..).zip(calls).all(|(count, call)| {
-        let (said, why) = pre_tool_use(dir, call);
-        let logged = lines()
-            .lines()
-            .filter(|l| l.ends_with("\tpretooluse\trm -rf"))
-            .count();
-        said.is_empty() && why.contains("\"rm -rf\" is banned") && logged == count
+    let explains = (1..).zip(calls).all(|(count, (banned, call))| {
+        let (exit, said, why) = pre_tool_use(dir, call);
+        let named = why.contains(&format!("\"{banned}\" is banned"));
+        let logged = lines().ends_with(&format!("\tpretooluse\t{banned}\n"));
+        exit == Some(2) && said.is_empty() && named && logged && lines().lines().count() == count
     });
     let before = lines();
-    let quiet = pre_tool_use(dir, json!({"command": "cargo test"}));
-    decides && explains && quiet == ("".into(), "".into()) && lines() == before
+    let quiet = pre_tool_use(
+        dir,
+        json!({"command": "cargo test", "description": "the tests"}),
+    );
+    decides && explains && quiet == (Some(0), "".into(), "".into()) && lines() == before
 }
 
 #[test]
@@ -134,13 +138,20 @@ fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
     );
     for (file, from, to) in [
         (HOOK, "exit 2", "exit 1"),
+        (
+            HOOK,
+            "exit 2",
+            "case $input in *description*) exit 0 ;; esac; exit 2",
+        ),
         (HOOK, "\nexit 0", "\nexit 2"),
         (HOOK, "\nexit 0", "\necho allowed\nexit 0"),
         (HOOK, "\nexit 0", "\n: > \"$log\"\nexit 0"),
         (HOOK, ">> \"$log\"", "> /dev/null"),
+        (HOOK, ">> \"$log\"", ">> \"$log\"; echo more >> \"$log\""),
         (HOOK, ">> \"$log\"", "> \"$log\""),
         (HOOK, "\"$banned\" >&2", "\"$banned\""),
         (HOOK, "is banned here", "is fine"),
+        (HOOK, ".\\n' \"$banned\"", ".\\n' \"rm -rf\""),
         (HOOK, "input=$(cat)", "input=$(sed 's/description.*//')"),
         (HOOK, "*\"$banned\"*", "*\" $banned\"*"),
         (HOOK, "#!/bin/sh", "#!/bin/no-such-shell"),
