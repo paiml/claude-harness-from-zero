@@ -1,0 +1,66 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-24'
+  description: Harness hooks - a banned command and an early "done" are refused, logged and counted
+  references: [.claude/hooks/pretooluse-ban.sh, .claude/hooks/banned.txt, .claude/hooks/stop-tests-green.sh, scripts/measure.sh]
+equations:
+  pre_tool_use:
+    formula: hook(c) = 2 when a line of banned.txt is a part of c, else 0
+    domain: c the shell command that the agent wants to run
+    codomain: the exit code, 0 lets the command run and 2 refuses it
+    invariants:
+    - a refusal says which fragment is banned and adds one line to the log
+    - an allowed command prints nothing and logs nothing
+  stop:
+    formula: stop(t) = 0 when the check command t is green, else 2
+    domain: t the check command, by default the tests and the receipt
+    codomain: the exit code, 0 lets the agent stop and 2 sends it back to work
+    invariants: [a refusal says which command is not green and adds one line to the log]
+  measure:
+    formula: refusals = pretooluse + stop = the number of lines in the log
+    domain: the log that both hooks write
+    codomain: three counts
+    invariants: [each refusal is counted once]
+proof_obligations:
+- id: HH-PRE-001
+  type: precondition
+  property: A command with a banned fragment does not run, and the refusal is logged
+  formal: banned(c) implies hook(c) = 2 and log' = log + 1
+  applies_to: pre_tool_use
+- id: HH-INV-002
+  type: invariant
+  property: An ordinary command is never held up
+  formal: not banned(c) implies hook(c) = 0 and log' = log
+  applies_to: pre_tool_use
+- id: HH-PRE-003
+  type: precondition
+  property: The agent cannot stop while the check command is red
+  formal: stop(t) = 0 iff t is green
+  applies_to: stop
+- id: HH-INV-004
+  type: invariant
+  property: The measured numbers are the refusals that happened
+  formal: refusals = pretooluse + stop = lines(log)
+  applies_to: measure
+falsification_tests:
+- id: FALSIFY-HH-001
+  rule: A banned command is refused and logged
+  prediction: seven banned commands give exit 2, a message and one log line each; five planted faults are found
+  test: cargo test --test contract falsify_hh_001 -- --nocapture
+  if_fails: The agent can force-push or delete, or nobody sees that it tried
+- id: FALSIFY-HH-002
+  rule: An ordinary command passes
+  prediction: four ordinary commands give exit 0 and no log line; two planted faults are found
+  test: cargo test --test contract falsify_hh_002 -- --nocapture
+  if_fails: The hook stands in the way of normal work and gets switched off
+- id: FALSIFY-HH-003
+  rule: No early done
+  prediction: a red check gives exit 2 and one log line, a green check gives exit 0; four planted faults are found
+  test: cargo test --test contract falsify_hh_003 -- --nocapture
+  if_fails: The agent says done while the tests are red
+- id: FALSIFY-HH-004
+  rule: The measure counts each refusal once
+  prediction: the script counts seven and one refusals from the real log; two planted faults are found
+  test: cargo test --test contract falsify_hh_004 -- --nocapture
+  if_fails: The numbers of lesson 11 say nothing
