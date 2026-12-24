@@ -5,7 +5,7 @@ Runs at tag `L01`. To type it yourself: `git checkout L01` in a fresh clone, the
 > Now look at the project in the terminal. First, it is bare, with no agent files. (`Cargo.toml`, `src`, `tests`)
 
 ```console
-$ ls -A
+$ LC_ALL=C ls -A
 .git
 .gitignore
 Cargo.lock

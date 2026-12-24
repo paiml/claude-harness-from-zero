@@ -33,12 +33,12 @@ Preparing worktree (new branch 'claude/try-it')
 HEAD is now at 97fee04 L04: add worktree sandbox note and make target
 ```
 
-> The list shows two entries, your checkout and the copy. (`(detached HEAD)`, `[claude/try-it]`, `entries=2`)
+> The list shows two entries, your checkout and the copy. (`detached`, `branch refs/heads/claude/try-it`, `entries=2`)
 
 ```console
-$ git worktree list | tr -s ' ' | cut -d ' ' -f 2-
-97fee04 (detached HEAD)
-97fee04 [claude/try-it]
+$ git worktree list --porcelain | grep -E '^(detached|branch)'
+detached
+branch refs/heads/claude/try-it
 $ echo "entries=$(git worktree list | grep -c .)"
 entries=2
 ```
