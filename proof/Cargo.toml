@@ -1,5 +1,21 @@
 # The proof of this repo. It is a workspace of its own, so the course code, its coverage and its lints stay as the
 # lessons show them.
+[package]
+name = "proof"
+version = "1.1.0"
+edition = "2021"
+description = "Runs the demos of the lessons again and compares what they print"
+license = "MIT"
+publish = false
+
+[dependencies]
+repo-proof.workspace = true
+
 [workspace]
 members = ["sim"]
 resolver = "2"
+
+# The tool and the stage of all course repos. Both are pinned to one commit, so they cannot change under this repo.
+[workspace.dependencies]
+proof-stage = { git = "https://github.com/paiml/sovereign-ai-workflows-lab", rev = "27d1019eb24d36a6080c9f4946e9da1ec6d39c3b" }
+repo-proof = { git = "https://github.com/paiml/sovereign-ai-workflows-lab", rev = "27d1019eb24d36a6080c9f4946e9da1ec6d39c3b" }
