@@ -24,10 +24,8 @@ fn seen(shape: usize, time: f32) -> Vec<Item> {
 }
 
 fn pictures(shape: usize, time: f32) -> Vec<usize> {
-    seen(shape, time)
-        .iter()
-        .filter_map(|i| i.paint.picture)
-        .collect()
+    let items = seen(shape, time);
+    items.iter().filter_map(|i| i.paint.picture).collect()
 }
 
 #[test]
@@ -41,16 +39,11 @@ fn lamps_and_signs_say_what_the_hook_did() {
         (2. * ROUND + 0.1, AMBER, vec![13, 14], 24, 31),
     ] {
         let lamps = seen(4, time);
-        assert!(
-            lamps.len() == 2 && lamps.iter().all(|l| l.paint.color == color),
-            "{time}"
-        );
+        let right = lamps.iter().filter(|l| l.paint.color == color).count();
+        assert_eq!((lamps.len(), right), (2, 2), "{time}");
         assert_eq!(pictures(2, time), papers, "{time}");
-        assert_eq!(
-            (pictures(8, time), pictures(9, time)),
-            (vec![display], vec![board]),
-            "{time}"
-        );
+        assert_eq!(pictures(8, time), [display], "{time}");
+        assert_eq!(pictures(9, time), [board], "{time}");
         let (_, lights) = moment(&parts(), &REFUSED, &picture(&REFUSED, time), 0.);
         let strongest = |c: [f32; 3]| (0..3).max_by(|a, b| c[*a].total_cmp(&c[*b]));
         assert_eq!(strongest(lights[0].color), strongest(color), "{time}");
@@ -66,14 +59,10 @@ fn the_ray_reads_and_the_arm_pushes_only_a_refused_command() {
     let push = RIDE + READ + 0.8;
     assert_eq!(head(push), head(0.), "the first command goes on");
     assert_ne!(head(ROUND + push), head(0.), "the second one is pushed");
+    let far = |(a, b): (&Item, &Item)| (12..15).any(|i| (a.place[i] - b.place[i]).abs() > 0.7);
     let paper_is_on_its_parcel = |time| {
         let (parcels, papers) = (seen(1, time), seen(2, time));
-        let apart = |(a, b): (&Item, &Item)| {
-            (12..15)
-                .map(|i| (a.place[i] - b.place[i]).abs())
-                .sum::<f32>()
-        };
-        parcels.len() == papers.len() && parcels.iter().zip(&papers).all(|pair| apart(pair) < 0.9)
+        parcels.len() == papers.len() && !parcels.iter().zip(&papers).any(far)
     };
     assert!((0..300).all(|step| paper_is_on_its_parcel(step as f32 * 0.05)));
 }
