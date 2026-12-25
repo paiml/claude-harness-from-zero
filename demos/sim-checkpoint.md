@@ -2,10 +2,10 @@
 
 Runs at tag `L12`. To type it yourself: `git checkout L12` in a fresh clone, then the lines after each `$`.
 
-> Two small files do what Claude Code does: one hands a command to the PreToolUse hook, one says "I am done" to the Stop hook. (`try.sh`, `stop.sh`)
+> Two small files play the part of Claude Code: one hands a command to the PreToolUse hook, one says "I am done" to the Stop hook. (`try.sh`, `stop.sh`)
 
 ```console
-$ echo 'echo "{\"command\":\"$1\"}" | sh .claude/hooks/pretooluse-ban.sh; echo "exit=$?"' > try.sh
+$ echo 'echo "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$1\"}}" | sh .claude/hooks/pretooluse-ban.sh; echo "exit=$?"' > try.sh
 $ echo 'STOP_TEST_CMD=$1 sh .claude/hooks/stop-tests-green.sh < /dev/null; echo "exit=$?"' > stop.sh
 $ ls try.sh stop.sh
 stop.sh
@@ -65,7 +65,7 @@ BLOCKED by the PreToolUse hook: "| sh" is banned here (see .claude/hooks/banned.
 exit=2
 ```
 
-> Now the agent says that it is done, but a test is red. The Stop hook sends it back to work. (`is not green`, `exit=2`)
+> Now the agent says that it is done, but a test is red. The word false stands for that test. The Stop hook sends it back to work. (`is not green`, `exit=2`)
 
 ```console
 $ sh stop.sh false
@@ -73,7 +73,7 @@ BLOCKED by the Stop hook: "false" is not green. No receipt, not done: fix it bef
 exit=2
 ```
 
-> The tests are green. Now it may stop. (`exit=0`)
+> The tests are green, and the word true stands for them. Now it may stop. (`exit=0`)
 
 ```console
 $ sh stop.sh true
