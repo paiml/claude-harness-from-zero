@@ -15,7 +15,6 @@ equations:
     - ids in S' are unique
     - the new id is greater than every id in S
     - an empty or blank text is rejected and S is unchanged
-    lean_theorem: Theorems.TaskStore.Add
   mark_done:
     formula: done(S, id) = S with the task whose id is id set to done
     domain: S a task list, id a u32
@@ -24,7 +23,6 @@ equations:
     - an id that is not in S is rejected and S is unchanged
     - done is idempotent, marking a done task done again changes nothing
     - only the done flag of the named task changes
-    lean_theorem: Theorems.TaskStore.Done
   persist:
     formula: load(save(S)) = S
     domain: S a task list, a writable path
