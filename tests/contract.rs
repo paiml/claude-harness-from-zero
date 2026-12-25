@@ -179,6 +179,7 @@ fn falsify_ts_007_a_broken_store_is_found() {
     assert!(store_keeps_its_contract(tasks), "the real store");
     assert!(store_keeps_its_contract(with(|_, _, _| {})), "no fault");
     for (name, fault) in faults {
+        println!("fault planted: {name}");
         assert!(
             !store_keeps_its_contract(with(fault)),
             "{name}: was not found"
@@ -252,6 +253,7 @@ fn faults_are_found(keeps: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
     assert!(cp.status().unwrap().success());
     assert!(keeps(copy.path()), "the real harness breaks the contract");
     for (file, from, to) in faults {
+        println!("fault planted: {file}: {from:?} -> {to:?}");
         let path = copy.path().join(file);
         let real = fs::read_to_string(&path).unwrap();
         assert!(real.contains(from), "{file} does not hold {from:?}");
