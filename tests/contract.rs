@@ -179,6 +179,7 @@ fn falsify_ts_007_a_broken_store_is_found() {
     assert!(store_keeps_its_contract(tasks), "the real store");
     assert!(store_keeps_its_contract(with(|_, _, _| {})), "no fault");
     for (name, fault) in faults {
+        println!("fault planted: {name}");
         assert!(
             !store_keeps_its_contract(with(fault)),
             "{name}: was not found"
@@ -245,6 +246,7 @@ const STOP: &str = ".claude/hooks/stop-tests-green.sh";
 const MEASURE: &str = "scripts/measure.sh";
 
 /// The real harness must keep the contract. A copy with a planted fault (file, text, new text) must break it.
+/// The proof of this repo counts the lines `fault planted` and `fault refused`; they must be the same number.
 fn faults_are_found(keeps: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
     let copy = tempfile::tempdir().unwrap();
     let mut cp = Command::new("cp");
@@ -256,6 +258,7 @@ fn faults_are_found(keeps: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
         let real = fs::read_to_string(&path).unwrap();
         assert!(real.contains(from), "{file} does not hold {from:?}");
         fs::write(&path, real.replace(from, to)).unwrap();
+        println!("fault planted: {file}: {from:?} -> {to:?}");
         assert!(!keeps(copy.path()), "{file}: {to:?} was not found");
         println!("fault refused: {file}: {from:?} -> {to:?}");
         fs::write(&path, real).unwrap();
