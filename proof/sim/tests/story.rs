@@ -23,15 +23,13 @@ fn manifest() -> Value {
 #[test]
 fn the_story_is_what_the_demo_printed() {
     let story = Story::read(&manifest().to_string()).unwrap();
-    let seen = story
-        .events
-        .iter()
-        .map(|e| (e.hook, &e.text[..], e.exit, &e.answer[..]));
+    let events = story.events.iter();
+    let seen = events.map(|e| (e.hook, &e.text[..], e.exit, &e.answer[..]));
     let expected = [
         (PRE, "cargo test", 0, ""),
         (PRE, "rm -rf target", 2, "BLOCKED here"),
-        (STOP, "I am done (a test is red)", 2, "BLOCKED too"),
-        (STOP, "I am done (tests green)", 0, ""),
+        (STOP, "I am done", 2, "BLOCKED too"),
+        (STOP, "I am done", 0, ""),
     ];
     assert_eq!(seen.collect::<Vec<_>>(), expected);
     let second = &story.events[1];
@@ -47,6 +45,7 @@ fn a_story_that_is_not_complete_is_refused() {
     let (agree, ends) = ("do not agree", "not end with exit=0 or exit=2");
     let zeros = "refusals=0\npretooluse=0\nstop=0\n";
     let nothing = json!([step("sh scripts/measure.sh", zeros)]);
+    let twice = "refusals=2\npretooluse=1\nstop=1\nrefusals=5\n";
     for (place, value, why) in [
         ("/demos/0/result".into(), json!("FAIL"), "is FAIL"),
         ("/demos/0/steps".into(), nothing, agree),
@@ -59,6 +58,7 @@ fn a_story_that_is_not_complete_is_refused() {
         (runs(6), json!("refusals=2\npretooluse=2\nstop=1\n"), agree),
         (runs(6), json!("refusals=2\npretooluse=1\nstop=2\n"), agree),
         (runs(6), json!("refusals=2\n"), agree),
+        (runs(6), json!(twice), agree),
     ] {
         let mut manifest = manifest();
         *manifest.pointer_mut(&place).expect("a place") = value.clone();

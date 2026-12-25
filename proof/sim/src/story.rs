@@ -7,14 +7,13 @@ pub const DEMO: &str = "sim-checkpoint";
 pub const PRE: &str = "PreToolUse hook";
 pub const STOP: &str = "Stop hook";
 
-/// One time that the agent met a hook.
+/// One time that the agent met a hook. `text` is its command or its last word, and `says` is what the lesson says.
+/// The `exit` code 0 lets the agent go on, 2 refuses.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Event {
     pub hook: &'static str,
-    /// The command, or what the agent says at the end.
     pub text: String,
     pub says: String,
-    /// 0 lets the agent go on, 2 refuses.
     pub exit: i32,
     /// What the hook sent back to the agent. Empty when it said nothing.
     pub answer: String,
@@ -24,7 +23,6 @@ pub struct Event {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Story {
     pub events: Vec<Event>,
-    /// The lines of the refusal log.
     pub log: Vec<String>,
     /// What the measure script counted: `refusals`, `pretooluse`, `stop`, and more.
     pub counts: Vec<(String, u64)>,
@@ -64,7 +62,10 @@ impl Story {
         let red = self.events.iter().filter(|e| e.exit == 2);
         let red: Vec<&str> = red.map(|e| e.hook).collect();
         let (all, pre) = (red.len(), red.iter().filter(|hook| **hook == PRE).count());
-        let same = |name: &str, n: usize| self.counts.contains(&(name.into(), n as u64));
+        let same = |name: &str, n: usize| {
+            let said = self.counts.iter().filter(|(word, _)| word == name);
+            said.map(|(_, number)| *number).eq([n as u64]) // said once, and said right
+        };
         let same = same("refusals", all) && same("pretooluse", pre) && same("stop", all - pre);
         if self.events.is_empty() || !same || self.log.len() != all {
             let seen = (red, &self.log, &self.counts);
@@ -81,8 +82,7 @@ impl Story {
 fn hook_of(run: &str) -> Option<(&'static str, &str)> {
     match run.split_once(".sh ")? {
         ("sh try", text) => Some((PRE, text.trim_matches('\''))),
-        ("sh stop", "true") => Some((STOP, "I am done (tests green)")),
-        ("sh stop", _) => Some((STOP, "I am done (a test is red)")),
+        ("sh stop", _) => Some((STOP, "I am done")),
         _ => None,
     }
 }
