@@ -9,9 +9,14 @@ pub const ROUND: f32 = RIDE + READ + LEAVE + 0.5;
 
 /// Where a parcel starts, is read, and goes in; and how high it rides.
 pub const START: f32 = -7.6;
-pub const GATE: f32 = -1.4;
+pub const GATE: f32 = -2.45;
 pub const HATCH: f32 = 7.2;
 pub const BELT: f32 = 1.55;
+/// How wide, high and deep a parcel is, and how far it is from one to the next in the tray.
+pub const SIZE: [f32; 3] = [2.3, 1.15, 1.25];
+pub const COLUMN: f32 = 2.4;
+/// The tray holds so many: a parcel for a third layer would touch the display.
+pub const HOLDS: usize = 6;
 
 /// One command as a parcel. `lean` is its angle in radians while it falls.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -46,14 +51,15 @@ fn between(a: f32, b: f32, part: f32) -> f32 {
     a + (b - a) * part
 }
 
-/// The place of the refused parcel number `n` in the tray: two beside each other, then the next layer.
+/// The place of the refused parcel number `n` in the tray: left, right, then the middle, where each new one comes over the
+/// edge; then the next layer.
 fn tray(n: usize) -> [f32; 3] {
-    let (column, layer) = ((n % 2) as f32, (n / 2) as f32);
-    [GATE - 1.15 + 2.3 * column, 0.62 + 0.86 * layer, 3.7]
+    let (column, layer) = ([-COLUMN, COLUMN, 0.][n % 3], (n / 3) as f32);
+    [GATE + column, 0.63 + (SIZE[1] + 0.01) * layer, 3.7]
 }
 
 /// The picture `time` seconds after the start. `refused` says for each command whether the hook refused it; there is at
-/// least one command. After the last one the picture stays.
+/// least one command, and at most `HOLDS` are refused. After the last one the picture stays.
 pub fn picture(refused: &[bool], time: f32) -> Picture {
     let time = time.max(0.);
     let now = ((time / ROUND) as usize).min(refused.len() - 1);
@@ -74,7 +80,9 @@ pub fn picture(refused: &[bool], time: f32) -> Picture {
     } else if refused[now] {
         let [x, y, z] = tray(before(now));
         let (push, fall) = (soft(leave * 1.6), soft(leave * 1.6 - 0.6));
-        place = [between(GATE, x, fall), between(BELT, y, fall), z * push];
+        // For an upper layer it is lifted before it is over the others.
+        let height = if y > BELT { soft(leave * 2.7) } else { fall };
+        place = [between(GATE, x, fall), between(BELT, y, height), z * push];
         lean = 0.5 * (std::f32::consts::PI * fall).sin();
         arm = (std::f32::consts::PI * soft(leave)).sin();
     } else {
