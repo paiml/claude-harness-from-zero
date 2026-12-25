@@ -1,9 +1,10 @@
 //! Where everything is at a moment. This file knows no graphics: the same time always gives the same picture.
 
 /// Seconds for one command: it rides in, the hook reads it, it goes on or it is pushed out, and then a short rest.
+/// They are whole eighths: a computer holds these without rounding, so `n * ROUND` is the exact start of command `n`.
 pub const RIDE: f32 = 1.5;
-pub const READ: f32 = 1.1;
-pub const LEAVE: f32 = 1.7;
+pub const READ: f32 = 1.125;
+pub const LEAVE: f32 = 1.75;
 pub const ROUND: f32 = RIDE + READ + LEAVE + 0.5;
 
 /// Where a parcel starts, is read, and goes in; and how high it rides.

@@ -18,7 +18,8 @@ fn over(n: usize) -> f32 {
 }
 
 impl Clock {
-    /// `commands` is 1 or more. `calm`: the reader wants less motion, so nothing moves by itself. The first command is over, and so is each next one.
+    /// `commands` is 1 or more. `calm`: the reader wants less motion, so nothing moves by itself. The clock then starts
+    /// with the first command over, and `next` goes to the end of each next one.
     pub fn new(commands: usize, calm: bool) -> Clock {
         let last = over(commands - 1);
         let (time, until) = if calm { (over(0), over(0)) } else { (0., last) };
