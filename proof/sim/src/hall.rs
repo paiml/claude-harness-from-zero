@@ -1,5 +1,5 @@
-//! The still things: the belt, the gate, the tray, the two houses, the wall and the feet of the log board. Only blocks,
-//! so a test can ask whether a parcel runs into one of them.
+//! The still things: the belt, the gate, the tray, the two houses, the wall and the log board. Only blocks, so a
+//! test can ask whether a parcel runs into one of them. What moves, the parcels and the arm, is not here.
 
 use crate::motion::{BELT, COLUMN, GATE, SIZE};
 use proof_stage::math::Vec3;
@@ -44,7 +44,7 @@ pub fn hall() -> Vec<Blocks> {
     vec![
         // The belt, its two rails and its legs.
         block(
-            [14.6, 0.05, 1.5],
+            [14.6, 0.05, 1.6],
             0.02,
             RUBBER,
             vec![[-0.8, top - 0.03, 0.]],
@@ -63,27 +63,21 @@ pub fn hall() -> Vec<Blocks> {
         ),
         // The gate: two posts with yellow rings, the housing of the display with two arms, and the box of the pusher.
         block(
-            [0.42, 3.3, 0.42],
+            [0.42, 3.46, 0.42],
             0.06,
             DARK,
-            pair([GATE, 1.65, -1.45], 2.3),
+            pair([GATE, 1.73, -1.45], 2.3),
         ),
         block(
             [0.46, 0.12, 0.46],
             0.03,
             YELLOW,
-            pair([GATE, 0.5, -1.45], 2.3),
-        ),
-        block(
-            [0.46, 0.12, 0.46],
-            0.03,
-            YELLOW,
-            pair([GATE, 2.6, -1.45], 2.3),
+            [0.5, 2.6].map(|y| pair([GATE, y, -1.45], 2.3)).concat(),
         ),
         block([5.5, 1.6, 0.5], 0.08, DARK, vec![[GATE, 3.95, 0.6]]),
         block([0.3, 0.3, 2.3], 0.05, STEEL, pair([GATE, 3.6, -0.5], 2.3)),
         block([1.9, 1.0, 1.1], 0.08, DARK, vec![[GATE, 1.45, -3.6]]),
-        block([1.2, 0.95, 0.9], 0.05, STEEL, vec![[GATE, 0.47, -3.6]]),
+        block([1.2, 0.98, 0.9], 0.05, STEEL, vec![[GATE, 0.48, -3.6]]),
         // The tray for the refused commands.
         block([2. * tray, 0.1, 1.9], 0.03, WOOD, vec![[GATE, 0., 3.7]]),
         block([2. * tray, 0.4, 0.1], 0.03, WOOD, vec![[GATE, 0.15, 2.75]]),
@@ -103,13 +97,13 @@ pub fn hall() -> Vec<Blocks> {
         block([3.94, 11., 0.3], 0.05, WALL, along(&panels, 5.5, &[-7.2])),
         block([0.22, 11., 0.36], 0.04, STEEL, along(&ribs, 5.5, &[-7.])),
         block([32., 0.3, 0.5], 0.04, DARK, vec![[0., 0.15, -6.95]]),
-        block([0.1, 0.1, 3.2], 0.03, RUBBER, vec![[GATE + 2.3, 4.4, -2.9]]),
         block(
-            [2.2, 0.1, 0.1],
+            [0.1, 0.1, 2.5],
             0.03,
             RUBBER,
-            vec![[GATE + 3.3, 4.4, -4.45]],
+            vec![[GATE + 2.3, 3.6, -2.85]],
         ),
+        block([0.3, 0.1, 0.1], 0.03, RUBBER, vec![[GATE + 2.4, 3.6, -4.1]]),
         // The log board on two feet.
         block([6.3, 3.3, 0.18], 0.06, DARK, vec![[4.2, 3.9, -4.1]]),
         block([0.16, 2.4, 0.16], 0.04, STEEL, pair([4.2, 1.2, -4.1], 2.2)),

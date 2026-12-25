@@ -15,6 +15,8 @@ pub const BELT: f32 = 1.55;
 /// How wide, high and deep a parcel is, and how far it is from one to the next in the tray.
 pub const SIZE: [f32; 3] = [2.3, 1.15, 1.25];
 pub const COLUMN: f32 = 2.4;
+/// The tray holds so many: a parcel for a third layer would touch the display.
+pub const HOLDS: usize = 6;
 
 /// One command as a parcel. `lean` is its angle in radians while it falls.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -57,7 +59,7 @@ fn tray(n: usize) -> [f32; 3] {
 }
 
 /// The picture `time` seconds after the start. `refused` says for each command whether the hook refused it; there is at
-/// least one command. After the last one the picture stays.
+/// least one command, and at most `HOLDS` are refused. After the last one the picture stays.
 pub fn picture(refused: &[bool], time: f32) -> Picture {
     let time = time.max(0.);
     let now = ((time / ROUND) as usize).min(refused.len() - 1);

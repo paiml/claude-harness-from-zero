@@ -1,7 +1,7 @@
 //! A parcel never runs into a still thing or into another parcel. Only the two houses may hold one.
 
 use harness_sim::hall::{hall, Blocks};
-use harness_sim::motion::{picture, HATCH, ROUND, SIZE, START};
+use harness_sim::motion::{picture, HATCH, HOLDS, ROUND, SIZE, START};
 
 type Block = ([f32; 3], [f32; 3]);
 
@@ -18,18 +18,16 @@ fn blocks() -> Vec<Block> {
 #[test]
 fn a_parcel_has_a_free_way() {
     let refused = [false, true, true, true, false, true, true, true];
-    let still = blocks();
-    let still = still.iter().filter(|(p, _)| p[0] > START && p[0] < HATCH);
-    let still: Vec<&Block> = still.collect();
-    for step in 0..(refused.len() as f32 * ROUND * 20.) as usize {
-        let time = step as f32 / 20.;
+    let mut still = blocks();
+    // The blocks of the two houses are the only ones on the way before its start and after its end.
+    still.retain(|(p, _)| (START..HATCH).contains(&p[0]) || p[2] < -2.);
+    for step in 0..(refused.len() as f32 * ROUND * 50.) as usize {
+        let time = step as f32 / 50.;
         let parcels = picture(&refused, time).parcels;
         for (n, one) in parcels.iter().enumerate() {
             for other in &still {
-                assert!(
-                    !touch((one.place, SIZE), **other),
-                    "at {time}: {one:?} and {other:?}"
-                );
+                let hit = touch((one.place, SIZE), *other);
+                assert!(!hit, "at {time}: {one:?} and {other:?}");
             }
             for other in &parcels[..n] {
                 let both = ((one.place, SIZE), (other.place, SIZE));
@@ -38,16 +36,22 @@ fn a_parcel_has_a_free_way() {
         }
     }
     let last = picture(&refused, 100.).parcels;
-    assert_eq!(last.len(), 6, "all refused ones lie in the tray");
+    assert!(last.len() == HOLDS && last.iter().all(|p| p.place[2] > 2.75));
 }
 
 #[test]
 fn nothing_hangs_in_the_air() {
-    let all = blocks();
-    for (n, one) in all.iter().enumerate() {
-        let on_the_floor = one.0[1] - one.1[1] / 2. < 0.1;
-        let near = (one.0, one.1.map(|s| s + 0.1));
-        let held = |(m, other): (usize, &Block)| m != n && touch(near, *other);
-        assert!(on_the_floor || all.iter().enumerate().any(held), "{one:?}");
+    // First the blocks on the floor, then all that touch one of them, and so on.
+    let near = |one: &Block, other: &Block| touch((one.0, one.1.map(|s| s + 0.02)), *other);
+    let (mut held, mut open): (Vec<Block>, Vec<Block>) = blocks()
+        .into_iter()
+        .partition(|(p, size)| p[1] - size[1] / 2. <= 0.001);
+    let mut n = 0;
+    while n < held.len() {
+        let (more, rest) = open.into_iter().partition(|one| near(&held[n], one));
+        open = rest;
+        held.extend::<Vec<Block>>(more);
+        n += 1;
     }
+    assert!(open.is_empty(), "these hang in the air: {open:?}");
 }

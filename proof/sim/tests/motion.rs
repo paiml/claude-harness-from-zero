@@ -1,6 +1,6 @@
 //! The pictures of the scene, moment by moment.
 
-use harness_sim::motion::{picture, Parcel, Picture, GATE, HATCH, READ, RIDE, ROUND, START};
+use harness_sim::motion::*;
 
 /// Four commands; the second and the third are refused.
 const REFUSED: [bool; 4] = [false, true, true, false];
@@ -16,11 +16,12 @@ fn a_refused_command_never_goes_in() {
         for parcel in &now.parcels {
             let [x, y, z] = parcel.place;
             let on_the_belt = z == 0. && (START..=HATCH).contains(&x);
-            let in_the_tray = y < 1.55 && z > 2.;
+            let over_the_tray = z > 0. && (x - GATE).abs() < COLUMN + 0.01;
+            let in_the_tray = over_the_tray && y < 1.55 && z > 2.;
             assert!(on_the_belt || REFUSED[parcel.command], "{parcel:?}");
             assert!(in_the_tray || parcel.command == now.now, "{parcel:?}");
-            let beside = z > 0. || x <= GATE;
-            assert!(beside || !REFUSED[parcel.command], "{parcel:?}");
+            let not_in = over_the_tray || (on_the_belt && x <= GATE);
+            assert!(not_in || !REFUSED[parcel.command], "{parcel:?}");
         }
     }
     let last = at(100.);
