@@ -21,6 +21,6 @@ proof_obligations:
 falsification_tests:
 - id: FALSIFY-PT-001
   rule: The hook refuses, explains and logs a banned call, and it stays out of the way of the others
-  prediction: the hook of this repo keeps the rule; each of nineteen planted faults breaks it
+  prediction: the hook of this repo keeps the rule; each of 19 planted faults breaks it
   test: cargo test --test contract falsify_pt_001 -- --nocapture
   if_fails: The agent can force-push or delete, nobody sees that it tried, or normal work is held up

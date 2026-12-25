@@ -1,5 +1,5 @@
 //! One test per falsification test in the contracts of this repo.
-//! scripts/receipt.sh checks that every FALSIFY-XX-nnn id has a test named falsify_xx_nnn here.
+//! scripts/receipt.sh checks that every FALSIFY-XX-nnn id has a test named falsify_xx_nnn here, and that it runs.
 
 use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
@@ -246,7 +246,7 @@ const STOP: &str = ".claude/hooks/stop-tests-green.sh";
 const MEASURE: &str = "scripts/measure.sh";
 
 /// The real harness must keep the contract. A copy with a planted fault (file, text, new text) must break it.
-/// The proof of this repo counts the lines `fault planted` and `fault refused`; they must be the same number.
+/// scripts/receipt.sh counts the lines `fault refused` and holds the number against the one the contract states.
 fn faults_are_found(keeps: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
     let copy = tempfile::tempdir().unwrap();
     let mut cp = Command::new("cp");

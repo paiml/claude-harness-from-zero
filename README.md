@@ -90,8 +90,9 @@ MIT. See `LICENSE`.
 
 "No receipt, not done." `contracts/task-store-v1.yaml` states what the task store promises as a provable contract
 (validated with `pv validate`). `scripts/receipt.sh` prints `RECEIPT OK` only when the contract validates, every
-falsification test in it has a Rust test of that name in `tests/contract.rs`, and those tests pass. The Stop hook now
-requires the receipt as well as green tests, so Claude cannot finish without one. `make check` runs it too.
+falsification test in it has a Rust test of that name in `tests/contract.rs`, those tests run and pass, and as many
+planted faults are refused as the contract states. The Stop hook now requires the receipt as well as green tests, so
+Claude cannot finish without one. `make check` runs it too.
 
 ## Lab and team rollout (L12)
 
