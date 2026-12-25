@@ -87,7 +87,7 @@ pub fn picture(refused: &[bool], time: f32) -> Picture {
             decided,
         });
     }
-    let beam = (t >= RIDE && !decided).then(|| (t - RIDE) / READ);
+    let beam = (t >= RIDE && !decided).then_some((t - RIDE) / READ);
     let refused = before(now + decided as usize);
     Picture {
         now,
