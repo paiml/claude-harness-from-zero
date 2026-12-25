@@ -5,3 +5,7 @@ edition = "2021"
 description = "The simulation of this course: an agent's command meets the hooks"
 license = "MIT"
 publish = false
+
+[dependencies]
+# The stage of all course repos. It is pinned to a commit, so it cannot change under this repo.
+proof-stage = { git = "https://github.com/paiml/sovereign-ai-workflows-lab", rev = "3e50b73fb917cc0f6ddc6d23d1f4f8882a3b5208" }
