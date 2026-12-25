@@ -11,6 +11,9 @@ check:
 	cargo clippy --all-targets -- -D warnings
 	cargo test
 	sh scripts/receipt.sh
+	cargo fmt --manifest-path proof/Cargo.toml --all -- --check
+	cargo clippy --manifest-path proof/Cargo.toml --all-targets --locked -- -D warnings
+	cargo test --manifest-path proof/Cargo.toml --locked
 
 # Run Claude Code in a throwaway git worktree, so a bad session cannot touch your checkout.
 #   make claude-worktree NAME=try-it

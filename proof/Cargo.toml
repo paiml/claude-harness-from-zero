@@ -1,0 +1,5 @@
+# The proof of this repo. It is a workspace of its own, so the course code, its coverage and its lints stay as the
+# lessons show them.
+[workspace]
+members = ["sim"]
+resolver = "2"
