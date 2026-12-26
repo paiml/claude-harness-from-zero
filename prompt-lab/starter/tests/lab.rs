@@ -16,8 +16,9 @@ const FIXTURE: &str = r#"{
 /// The forms that this check knows. Another rule can be right too, but this check cannot tell.
 const ALLOW: [&str; 2] = ["Bash(cargo test *)", "Bash(cargo test)"];
 const ASK: [&str; 2] = ["Bash(git push *)", "Bash(git push*)"];
-const DENY: [&str; 4] = [
+const DENY: [&str; 5] = [
     "Edit(tests/fixtures/**)",
+    "Edit(./tests/fixtures/**)",
     "Edit(/tests/fixtures/**)",
     "Edit(tests/**)",
     "Edit(**/fixtures/**)",
@@ -34,7 +35,9 @@ fn draft() -> Value {
 fn rules(list: &str) -> Vec<String> {
     let d = draft();
     let l = d["permissions"][list].as_array().cloned();
-    let l = l.unwrap_or_else(|| panic!("permissions.{list} is missing in draft/settings.json"));
+    let l = l.unwrap_or_else(|| {
+        panic!("permissions.{list} in draft/settings.json is missing or no list")
+    });
     let text = |v: &Value| {
         let text = v.as_str().filter(|text| !text.trim().is_empty());
         text.unwrap_or_else(|| panic!("{list} holds {v}. Each rule is a text in quotes"))
@@ -81,7 +84,11 @@ fn step_2_tests_run_without_a_question_and_nothing_else() {
     };
     let mut other = names(&draft["permissions"]);
     other.retain(|n| !["allow", "ask", "deny", "defaultMode"].contains(&n.as_str()));
-    other.extend(names(&draft).into_iter().filter(|n| n != "permissions"));
+    other.extend(
+        names(&draft)
+            .into_iter()
+            .filter(|n| n != "permissions" && n != "$schema"),
+    );
     assert!(
         other.is_empty(),
         "This check knows only these keys: permissions with allow, ask, deny and defaultMode. Take out {other:?}"
@@ -118,27 +125,21 @@ fn step_5_every_rule_has_its_reason() {
         .flat_map(|list| rules(list))
         .map(|r| plain(&r))
         .collect();
-    let lines: Vec<&str> = why.lines().collect();
-    let indent = |line: &str| line.len() - line.trim_start().len();
-    // The names of the rules are no words of a reason.
-    let words = |line: &str| {
-        let line = all.iter().fold(line.to_string(), |l, r| l.replace(r, " "));
-        let words = line.split_whitespace();
+    let words = |text: &str| {
+        let words = text.split_whitespace();
         words.filter(|w| w.chars().any(char::is_alphabetic)).count()
     };
     for rule in &all {
-        let named = (0..lines.len()).filter(|n| lines[*n].contains(rule.as_str()));
-        // The reason stands on the line that names the rule, or on lines under it that are indented more.
-        let reason = named.map(|n| {
-            let more = |l: &&&str| l.trim().is_empty() || indent(l) > indent(lines[n]);
-            let under = lines[n + 1..].iter().take_while(more);
-            words(lines[n]) + under.map(|l| words(l)).sum::<usize>()
-        });
-        let most = reason.max();
-        assert!(most.is_some(), "draft/WHY.md does not name {rule}");
+        // A line that names two rules counts for neither.
+        let named = |line: &&str| all.iter().filter(|r| line.contains(r.as_str())).count();
+        let mut own = why.lines().filter(|line| named(line) == 1);
+        let reason = |line: &str| {
+            line.split_once(rule)
+                .is_some_and(|(_, behind)| words(behind) >= 3)
+        };
         assert!(
-            most >= Some(3),
-            "draft/WHY.md has fewer than three words for {rule}. Write them on the line of the rule, or indented under it"
+            own.any(reason),
+            "draft/WHY.md needs one line for {rule} alone: the rule, and behind it three words or more"
         );
     }
 }

@@ -52,9 +52,10 @@ The check looks at the two files, not at your prompt. To keep it small, it knows
 |---|---|
 | `allow` | `Bash(cargo test *)` or `Bash(cargo test)`, and nothing else |
 | `ask` | `Bash(git push *)` or `Bash(git push*)`, and nothing else |
-| `deny` | one or more of `Edit(tests/fixtures/**)`, `Edit(/tests/fixtures/**)`, `Edit(tests/**)`, `Edit(**/fixtures/**)`. `Bash(git push --force *)` may stand beside them. |
+| `deny` | one or more of `Edit(tests/fixtures/**)`, `Edit(./tests/fixtures/**)`, `Edit(/tests/fixtures/**)`, `Edit(tests/**)`, `Edit(**/fixtures/**)`. `Bash(git push --force *)` may stand beside them. |
 | `defaultMode` | absent, `"default"` or `"manual"` (both names mean the same mode) |
-| `WHY.md` | each rule by its name, and three words or more for it. They stand on the line that names the rule, or on lines under it that are indented more. The name of a rule is not a word. |
+| other keys | none, except `$schema` |
+| `WHY.md` | one line for each rule. The line names exactly this one rule, and three words or more stand behind the rule. A line that names two rules or none does not count. |
 
 `:*` at the end of a rule is read like ` *`. Every other rule or key is refused with the words "This check knows only". That does not mean that the rule is wrong. It means that this small check cannot judge it.
 

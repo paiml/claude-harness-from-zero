@@ -466,6 +466,7 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     let [settings, why] = draft;
     // The other forms that the check knows pass too.
     let right = [
+        ("Edit(tests/fixtures/**)", "Edit(./tests/fixtures/**)"),
         ("Edit(tests/fixtures/**)", "Edit(/tests/fixtures/**)"),
         ("Edit(tests/fixtures/**)", "Edit(tests/**)"),
         ("Edit(tests/fixtures/**)", "Edit(**/fixtures/**)"),
@@ -481,20 +482,15 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     let good = solution(settings);
     let more = "\"defaultMode\": \"manual\", \"deny\": [\"Bash(git push --force *)\", ";
     write(settings, &good.replace("\"deny\": [", more));
-    let unlike = "Unlike `Bash(git push *)`, `Bash(git push --force *)` rewrites the history.\n";
-    write(why, &(solution(why) + unlike));
+    let force = "- `Bash(git push --force *)`: it rewrites the history of the others.\n";
+    write(why, &(solution(why) + force));
     assert!(lab_fails(dir.path()).is_empty(), "no force push");
+    let schema =
+        "\"$schema\": \"https://json.schemastore.org/claude-code-settings.json\", \"permissions\"";
+    write(settings, &good.replace("\"permissions\"", schema));
+    write(why, &solution(why));
+    assert!(lab_fails(dir.path()).is_empty(), "the name of the schema");
     write(settings, &good);
-    write(why, &solution(why).replace(": ", "\n\n  "));
-    assert!(lab_fails(dir.path()).is_empty(), "an indented reason");
-    let other = "unlike `Bash(git push *)`, this one never asks";
-    write(
-        why,
-        &solution(why)
-            .replace("nobody edits it", "")
-            .replace("the tests compare against this data, so ", other),
-    );
-    assert!(lab_fails(dir.path()).is_empty(), "a reason names a rule");
     write(why, &solution(why));
 
     let whole = solution(why);
@@ -503,6 +499,10 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     let underlined = "Runs without a question\n---\n- `Bash(cargo test *)`\n\nAsks a person first\n---\n- `Bash(git push *)`\n\n\
         Nobody may change this\n---\n- `Edit(tests/fixtures/**)`\n\nEnd of the list\n---";
     let next = " - `Bash(cargo test *)`\n - Ask before a push: `Bash(git push *)`\n - Nobody edits test data: `Edit(tests/fixtures/**)`";
+    let nested = "- `Bash(cargo test *)`\n  - `Bash(git push *)`: a person decides that\n  - `Edit(tests/fixtures/**)`: nobody edits the data";
+    let oneline = good.replace('\n', " ");
+    let sentence =
+        "The draft sets `Bash(cargo test *)`, `Bash(git push *)` and `Edit(tests/fixtures/**)`.";
     let tests = ": tests are safe to repeat, so they run without a question.";
     let (allow, ask, deny) = ("[\"Bash(cargo", "[\"Bash(git", "[\"Edit(");
     let faults = [
@@ -627,6 +627,35 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
         ("headings and no reasons", why, whole.as_str(), headings, 5),
         ("underlined headings", why, whole.as_str(), underlined, 5),
         ("the reason of the next rule", why, whole.as_str(), next, 5),
+        (
+            "one sentence for all rules",
+            why,
+            whole.as_str(),
+            sentence,
+            5,
+        ),
+        (
+            "the rules indented under one rule",
+            why,
+            whole.as_str(),
+            nested,
+            5,
+        ),
+        (
+            "the settings on one line",
+            why,
+            whole.as_str(),
+            oneline.as_str(),
+            5,
+        ),
+        ("a reason on the next line", why, ": tests", "\n  tests", 5),
+        (
+            "a list that is a text",
+            settings,
+            "[\"Bash(cargo test *)\"]",
+            "\"Bash(cargo test *)\"",
+            2,
+        ),
         ("an empty entry", settings, ask, "[\"\", \"Bash(git", 3),
         (
             "a rule that is no text",
