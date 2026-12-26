@@ -12,8 +12,7 @@
     ],
     "deny": [
       "Bash(rm -rf:*)",
-      "Edit(tests/fixtures/**)",
-      "Write(tests/fixtures/**)"
+      "Edit(tests/fixtures/**)"
     ]
   },
   "hooks": {

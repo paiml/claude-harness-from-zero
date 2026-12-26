@@ -2,7 +2,7 @@
 
 <!--
 Why this file is short: Claude Code reads CLAUDE.md into context at the start of
-every session, so every line costs tokens on every turn, forever. Keep only the
+every session, so every rule costs tokens on every turn, forever. Keep only the
 rules Claude cannot work out by reading the code. Detail belongs in the code,
 the tests and the skills, which load on demand.
 -->

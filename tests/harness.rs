@@ -34,7 +34,8 @@ fn rm_rf_and_fixture_edits_are_denied() {
     let deny = rules("deny");
     assert!(deny.contains(&"Bash(rm -rf:*)".to_string()));
     assert!(deny.contains(&"Edit(tests/fixtures/**)".to_string()));
-    assert!(deny.contains(&"Write(tests/fixtures/**)".to_string()));
+    // "`Write(path)`, `Glob(path)`, and `Grep(path)` rules don't match": https://code.claude.com/docs/en/permissions
+    assert!(!deny.iter().any(|r| r.starts_with("Write(")));
 }
 
 #[test]
