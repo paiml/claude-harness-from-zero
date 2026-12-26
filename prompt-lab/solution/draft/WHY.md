@@ -1,0 +1,3 @@
+- `Bash(cargo test *)`: tests are safe to repeat, so they run without a question.
+- `Bash(git push *)`: a push leaves this machine, so a person decides.
+- `Edit(tests/fixtures/**)`: the tests compare against this data, so nobody edits it.

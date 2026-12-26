@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": ["Bash(cargo test *)"],
+    "ask": ["Bash(git push *)"],
+    "deny": ["Edit(tests/fixtures/**)"]
+  }
+}
