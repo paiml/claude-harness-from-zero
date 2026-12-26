@@ -4,3 +4,4 @@ pub mod clock;
 pub mod hall;
 pub mod moment;
 pub mod motion;
+pub mod story;
