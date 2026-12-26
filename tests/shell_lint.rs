@@ -107,23 +107,27 @@ fn a_script_that_the_shell_cannot_read_is_red() {
 
 #[test]
 fn a_rule_is_switched_off_only_with_a_reason() {
+    // bashrs takes a blank behind the sign too.
+    for comment in [
+        "bashrs disable-file=SEC001",
+        "bashrs disable-next-line= SEC001",
+        "bashrs disable = SEC001",
+        "shellcheck disable=SC2086",
+    ] {
+        let text = format!("# {comment}\necho a\n");
+        let (code, said) = lint(&[("off.sh", &text)], "8.1.0", "eval");
+        assert_eq!(code, Some(1), "{comment}: {said}");
+        assert!(said.contains("switches a rule off"), "{said}");
+    }
     let off = ("off.sh", "# bashrs disable-file=SEC001\necho a\n");
     let list = "scripts/shell-lint-allowed.txt";
-    let (code, said) = lint(&[off], "8.1.0", "eval");
-    assert_eq!(code, Some(1), "{said}");
-    assert!(said.contains("switches SEC001 off"), "{said}");
+    let reason = "disable-file SEC001: this text comes from us, not from a user\n";
     for (line, wanted) in [
-        (
-            "off.sh SEC001 this text comes from us, not from a user\n",
-            0,
-        ),
-        ("off.sh SEC001 why\n", 1),
-        (
-            "other.sh SEC001 this text comes from us, not from a user\n",
-            1,
-        ),
+        (format!("off.sh {reason}"), 0),
+        ("off.sh disable-file SEC001: why\n".to_string(), 1),
+        (format!("other.sh {reason}"), 1),
     ] {
-        let (code, said) = lint(&[off, (list, line)], "8.1.0", "eval");
+        let (code, said) = lint(&[off, (list, &line)], "8.1.0", "eval");
         assert_eq!(code, Some(wanted), "{line}{said}");
     }
 }

@@ -1,1 +1,1 @@
-# The comments that may switch a rule of bashrs off, one per line: FILE RULES REASON. There is none today.
+# The comments that may switch a rule of bashrs off, one per line: FILE COMMENT: REASON. There is none today.

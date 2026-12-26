@@ -100,3 +100,43 @@ fn a_key_is_found_in_each_kind_of_file() {
         assert!(said.contains("cannot read"), "{said}");
     }
 }
+
+/// A search that does not run has found nothing out.
+#[test]
+fn a_search_that_fails_is_not_green() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let repo = tempfile::tempdir().unwrap();
+    fs::write(repo.path().join("a.txt"), "one\n").unwrap();
+    let mut git = Command::new("git");
+    git.args(["init", "-q"]).arg(repo.path());
+    assert!(git.status().unwrap().success());
+    let find = |tool: &str| {
+        let path = std::env::var("PATH").unwrap();
+        let mut all = path.split(':').map(|p| Path::new(p).join(tool));
+        all.find(|p| p.is_file()).unwrap()
+    };
+    for (grep, reason) in [
+        (None, "there is no grep"),
+        (Some("exit 2"), "the search in a.txt failed"),
+        (Some("exit 127"), "the search in a.txt failed"),
+    ] {
+        let tools = tempfile::tempdir().unwrap();
+        for tool in ["sh", "git", "tr"] {
+            symlink(find(tool), tools.path().join(tool)).unwrap();
+        }
+        if let Some(line) = grep {
+            let file = tools.path().join("grep");
+            fs::write(&file, format!("#!/bin/sh\n{line}\n")).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let out = Command::new("sh")
+            .arg("scripts/no-secrets.sh")
+            .arg(repo.path())
+            .env("PATH", tools.path())
+            .output()
+            .unwrap();
+        let said = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+        assert_eq!(out.status.code(), Some(2), "{reason}: {said}");
+        assert!(said.contains(reason), "{reason}: {said}");
+    }
+}

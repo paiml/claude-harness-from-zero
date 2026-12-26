@@ -52,11 +52,13 @@ while IFS= read -r file; do
   echo "$file: $e errors, $w warnings"
   errors=$((errors + e))
   warnings=$((warnings + w))
-  for rules in $(grep -aoE '(bashrs|shellcheck)[[:space:]]+disable[a-z-]*=[[:alnum:],]+' "$folder/$file" | sed 's/.*=//'); do
-    # A line of the list is: FILE RULES REASON. The reason has ten signs or more.
-    KEY="$file $rules " awk 'index($0, ENVIRON["KEY"]) == 1 && length($0) >= length(ENVIRON["KEY"]) + 10 { found = 1 } END { exit !found }' \
-      "$folder/scripts/shell-lint-allowed.txt" 2> /dev/null || error "a comment switches $rules off, and the list of allowed ones does not say why"
-  done
+  # A blank after the = counts too, so each such comment is read up to the end of its line.
+  LC_ALL=C sed -nE 's/^.*(bashrs|shellcheck)[[:space:]]+(disable[a-z-]*)[[:space:]]*(=[[:space:]]*)?/\2 /p' "$folder/$file" > "$work/out"
+  while IFS= read -r off; do
+    # A line of the list is: FILE COMMENT: REASON. The reason has ten signs or more.
+    KEY="$file $off: " awk 'index($0, ENVIRON["KEY"]) == 1 && length($0) >= length(ENVIRON["KEY"]) + 10 { found = 1 } END { exit !found }' \
+      "$folder/scripts/shell-lint-allowed.txt" 2> /dev/null || error "a comment switches a rule off ($off), and the list of allowed ones does not say why"
+  done < "$work/out"
 done < "$work/names"
 [ "$files" -gt 0 ] || stop "there is no shell file to read"
 echo "bashrs $version: $files shell files, $errors errors, $warnings warnings"
