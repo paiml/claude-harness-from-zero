@@ -18,34 +18,38 @@ blind() {
 case $input in *'"command"'*) ;; *) blind "the call" ;; esac
 [ -r "$dir/banned.txt" ] || blind "banned.txt"
 
+# The text as it stands, but --force-with-lease is not --force, and || is no pipe.
+plain=$(printf '%s\n' "$input" | LC_ALL=C sed -e 's/--force-[a-z-]*//g' -e 's/||/;/g')
+
 # The text without quotes, and each simple command on a line of its own. A line with | in front reads from a pipe.
 # The | in "zsh|bash" and in s|a|b| is no pipe: a quote or another | follows its word.
-commands=$(printf '%s\n' "$input" | LC_ALL=C sed -e 's/"[,}]/;/g' -e 's/\\\\\\n//g' -e 's/\\\\//g' -e 's/\\[nr]/;/g' -e 's/\\t/ /g' \
-  -e 's/||/;/g' -e 's/[0-9]*>&[0-9]*/ /g' -e 's/|\([^ |]\{1,\}\)|/_\1_/g' -e 's/|\([^ |"'\'']\{1,\}\\*["'\'']\)/_\1/g' \
+commands=$(printf '%s\n' "$input" | LC_ALL=C sed -e 's/"[,}]/;/g' -e 's/\\\\\\n//g' -e 's/\\\\//g' -e 's/||/;/g' \
+  -e 's/|&/| /g' -e 's/| *\\[nr]/| /g' -e 's/\\[nr]/;/g' -e 's/\\t/ /g' -e 's/[0-9]*>&[0-9]*/ /g' \
+  -e 's/|\([^ |]\{1,\}\)|\([^ ]\)/_\1_\2/g' -e 's/|\([^ |"'\'']\{1,\}\\*["'\'']\)/_\1/g' \
   -e 's/["'\''\\]//g' -e 's/[][{}<>]/ /g' | tr ';&()`' '\n\n\n\n\n' | sed 's/|/\n| /g')
 
 is_banned_by() {
-  # First the plain text of the line, as it stands. --force-with-lease is not --force, and "| sha256sum" is not "| sh".
+  # First the line of the list as plain text. "| sha256sum" is not "| sh": no letter and no digit may follow.
   case $1 in
-    '|'*) ;;
-    *) case $(printf '%s\n' "$input" | sed 's/--force-[a-z-]*//g') in *"$1"*) return 0 ;; esac ;;
+    '|'*) case $plain in *"$1"[!A-Za-z0-9_]*) return 0 ;; esac ;;
+    *) case $plain in *"$1"*) return 0 ;; esac ;;
   esac
   # Then word by word: the names side by side, and the options anywhere behind them, joined or apart.
   printf '%s\n' "$commands" | BANNED=$1 LC_ALL=C awk '
     BEGIN { many = split(ENVIRON["BANNED"], want, " "); while (names < many && want[names + 1] !~ /^-/) names++ }
     {
       # sudo and env stand in front of the command, with their options.
-      if ($1 == "|") while ($2 ~ /^([^ ]*\/)?(sudo|env)$|^-|=/) { if ($2 ~ /^-[A-Za-z]*[gu]$/) $3 = ""; $2 = ""; $0 = $0 }
-      split("", seen)
-      have = 0
-      for (at = 1; at <= NF && !($at == "--" && have == names); at++) {
+      from = 2
+      if ($1 == "|") while ($from ~ /^([^ ]*\/)?(sudo|env)$|^-|=/) from += ($from ~ /^-[A-Za-z]*[gu]$/) ? 2 : 1
+      split("", seen); have = 0
+      for (at = 1; at <= NF && !($at == "--" && have == names); at = (at == 1) ? from : at + 1) {
         word = $at
         if (word ~ /^--/) seen[word]
         else if (word ~ /^-/) for (k = 2; k <= length(word); k++) seen["-" substr(word, k, 1)]
         else if (word ~ /^\+./ && want[2] == "push") seen["--force"]    # git push origin +main forces too
-        sub(/^.*[^A-Za-z0-9_|-]/, "", word)                             # /bin/rm is rm
+        sub(/^.*[^A-Za-z0-9_|.-]/, "", word)                            # /bin/rm is rm, but install.sh is not sh
         if (have < names) have = (word == want[have + 1]) ? have + 1 : (word == want[1])
-        if (have == 0) split("", seen)
+        if (have == 0 && names) split("", seen)
       }
       if (have < names || "--cached" in seen) next                      # git rm --cached deletes no file
       if ("--recursive" in seen || "-R" in seen) seen["-r"]
