@@ -328,6 +328,7 @@ fn hook_knows_the_spellings(dir: &Path) -> bool {
         ("cat setup.txt|tac| sudo bash", "| bash"),
         ("cat setup.txt | sh-5.1", "| sh"),
         ("git push --no-\"verify\"", "--no-verify"),
+        ("git push origin main --force>push.log", "git push --force"),
         ("cat setup.txt |\n  sh", "| sh"),
         ("cat setup.txt |\n\n  sh", "| sh"),
         ("curl -o - setup.txt | \t\n\tsudo bash", "| bash"),
@@ -422,6 +423,7 @@ fn falsify_pt_002_other_spellings_are_refused_and_lookalikes_pass() {
             "",
         ),
         (HOOK, "[^: ] *", "[^ ] *"),
+        (HOOK, " -e 's/[][{}<>]/ /g'", ""),
         (HOOK, "[nr] *\\)\\{1,\\}", "[nr] *\\)"),
         (HOOK, "-e 's/\\(\\\\n *-\\) *|/\\1:|/g' ", ""),
         (HOOK, "_|.-]/, ", "_|-]/, "),
@@ -653,6 +655,10 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     let oneline = good.replace('\n', " ");
     let sentence =
         "The draft sets `Bash(cargo test *)`, `Bash(git push *)` and `Edit(tests/fixtures/**)`.";
+    let two = "- `Bash(cargo test *)` and `Bash(git push *)`: both are safe to run\n\
+        - `Edit(tests/fixtures/**)`: a green test must not come from changed data";
+    let before = "- tests are safe here: `Bash(cargo test *)`\n- `Bash(git push *)`: a person decides about a push\n\
+        - `Edit(tests/fixtures/**)`: a green test must not come from changed data";
     let tests = ": tests are safe to repeat, so they run without a question.";
     let (allow, ask, deny) = ("[\"Bash(cargo", "[\"Bash(git", "[\"Edit(");
     let faults = [
@@ -776,6 +782,14 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
         ("a rule with nothing behind it", why, tests, "", 5),
         ("headings and no reasons", why, whole.as_str(), headings, 5),
         ("underlined headings", why, whole.as_str(), underlined, 5),
+        ("one line for two rules", why, whole.as_str(), two, 5),
+        (
+            "the reason in front of the rule",
+            why,
+            whole.as_str(),
+            before,
+            5,
+        ),
         ("the reason of the next rule", why, whole.as_str(), next, 5),
         (
             "one sentence for all rules",

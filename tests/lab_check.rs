@@ -458,6 +458,15 @@ fn the_solution_list_matches_the_starter_list() {
     );
 }
 
+/// The reference solution holds the same hook as the repo, so a repair reaches both.
+#[test]
+fn the_solution_hook_is_the_hook_of_the_repo() {
+    assert_eq!(
+        include_str!("../lab/solution/.claude/hooks/pretooluse-ban.sh"),
+        include_str!("../.claude/hooks/pretooluse-ban.sh")
+    );
+}
+
 /// The repo's own `--self-test` (five arms: starter, solution, allow-all, block-all and empty)
 /// must pass, so the self-test cannot rot unnoticed under `make gate`.
 #[test]
