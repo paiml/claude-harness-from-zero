@@ -2,7 +2,7 @@
 
 Runs at tag `L04`. To type it yourself: `git checkout L04` in a fresh clone, then the lines after each `$`.
 
-> Here is a worktree in the terminal. The film works in the folder /demo/tasks. Here two lines make that folder inside this clone, and sed takes away the path above it. The film was recorded with an older Git, which puts more blanks behind the path; sed leaves one, like a newer Git. (`/demo/tasks`)
+> Here is a worktree in the terminal. The film works in the folder /demo/tasks. Here two lines make that folder inside this clone, and sed takes away the path above it. The film was recorded with an older Git, which puts more blanks behind the path; sed leaves one. (`/demo/tasks`)
 
 ```console
 $ git checkout -q -B main
