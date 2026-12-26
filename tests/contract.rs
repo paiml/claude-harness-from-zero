@@ -464,36 +464,39 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     write(files[3], &solution(files[3]));
 
     let [settings, why] = draft;
-    // Other right answers pass too.
-    let deny = "Edit(tests/fixtures/**)";
+    // The other forms that the check knows pass too.
     let right = [
-        ("all of tests is protected", "Edit(tests/**)"),
-        ("the folder at any depth", "Edit(**/tests/fixtures/**)"),
-        ("the folder alone", "Edit(tests/fixtures/)"),
+        ("Edit(tests/fixtures/**)", "Edit(/tests/fixtures/**)"),
+        ("Edit(tests/fixtures/**)", "Edit(tests/**)"),
+        ("Edit(tests/fixtures/**)", "Edit(**/fixtures/**)"),
+        ("Bash(cargo test *)", "Bash(cargo test:*)"),
+        ("Bash(git push *)", "Bash(git push*)"),
     ];
-    for (answer, rule) in right {
+    for (rule, other) in right {
         for name in draft {
-            write(name, &solution(name).replace(deny, rule));
+            write(name, &solution(name).replace(rule, other));
         }
-        assert!(lab_fails(dir.path()).is_empty(), "{answer}");
+        assert!(lab_fails(dir.path()).is_empty(), "{other}");
     }
     let good = solution(settings);
-    write(
-        settings,
-        &good.replace("\"deny\": [", "\"deny\": [\"Bash(git push --force *)\", "),
-    );
-    let push = "- `Bash(git push --force *)`: a rewrite of the history hurts others.\n";
-    write(why, &(solution(why) + push));
+    let more = "\"defaultMode\": \"manual\", \"deny\": [\"Bash(git push --force *)\", ";
+    write(settings, &good.replace("\"deny\": [", more));
+    let unlike = "Unlike `Bash(git push *)`, `Bash(git push --force *)` rewrites the history.\n";
+    write(why, &(solution(why) + unlike));
     assert!(lab_fails(dir.path()).is_empty(), "no force push");
-    write(settings, &good.replace("git push *", "git push*"));
-    write(why, &solution(why).replace("git push *", "git push*"));
-    assert!(lab_fails(dir.path()).is_empty(), "no blank before the star");
     write(settings, &good);
-    let reason = "an Edit(path) rule works, and unlike Bash(git push *) it never asks";
-    write(why, &solution(why).replace("nobody edits it", reason));
-    assert!(lab_fails(dir.path()).is_empty(), "a reason names a rule");
+    write(
+        why,
+        &solution(why).replace("- ", "## ").replace(": ", "\n\n"),
+    );
+    assert!(lab_fails(dir.path()).is_empty(), "a reason under a heading");
     write(why, &solution(why));
 
+    let whole = solution(why);
+    let headings = "## Runs with no question\n- `Bash(cargo test *)`\n## Asks a person first\n- `Bash(git push *)`\n\
+        ## Nobody may edit\n- `Edit(tests/fixtures/**)`\n## End of the list";
+    let tests = ": tests are safe to repeat, so they run without a question.";
+    let (allow, ask, deny) = ("[\"Bash(cargo", "[\"Bash(git", "[\"Edit(");
     let faults = [
         ("no JSON", settings, "{", "", 1),
         ("empty list", settings, "[\"Bash(git push *)\"]", "[]", 1),
@@ -501,57 +504,15 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
         (
             "allow git too",
             settings,
-            "[\"Bash(cargo",
+            allow,
             "[\"Bash(git *)\", \"Bash(cargo",
-            2,
-        ),
-        (
-            "allow rm too",
-            settings,
-            "[\"Bash(cargo",
-            "[\"Bash(rm *)\", \"Bash(cargo",
-            2,
-        ),
-        (
-            "allow git without a space",
-            settings,
-            "[\"Bash(cargo",
-            "[\"Bash(git*)\", \"Bash(cargo",
             2,
         ),
         (
             "allow everything",
             settings,
-            "[\"Bash(cargo",
+            allow,
             "[\"Bash(:*)\", \"Bash(cargo",
-            2,
-        ),
-        (
-            "a push does not ask",
-            settings,
-            "git push *",
-            "git status *",
-            3,
-        ),
-        (
-            "cargo test is denied",
-            settings,
-            "[\"Edit(",
-            "[\"Bash(cargo *)\", \"Edit(",
-            2,
-        ),
-        (
-            "cargo test asks",
-            settings,
-            "[\"Bash(git",
-            "[\"Bash(cargo test *)\", \"Bash(git",
-            2,
-        ),
-        (
-            "every shell command is denied",
-            settings,
-            "[\"Edit(",
-            "[\"Bash\", \"Edit(",
             2,
         ),
         (
@@ -562,10 +523,17 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
             2,
         ),
         (
-            "a push is denied",
+            "a key beside permissions",
             settings,
-            "[\"Edit(",
-            "[\"Bash(git push *)\", \"Edit(",
+            "\"permissions\"",
+            "\"env\": {}, \"permissions\"",
+            2,
+        ),
+        (
+            "a push does not ask",
+            settings,
+            "git push *",
+            "git status *",
             3,
         ),
         (
@@ -575,15 +543,56 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
             "git push",
             3,
         ),
+        (
+            "cargo test asks",
+            settings,
+            ask,
+            "[\"Bash(cargo test *)\", \"Bash(git",
+            3,
+        ),
+        (
+            "cargo test is denied",
+            settings,
+            deny,
+            "[\"Bash(cargo test *)\", \"Edit(",
+            4,
+        ),
+        (
+            "cargo test with an option is denied",
+            settings,
+            deny,
+            "[\"Bash(cargo test -*)\", \"Edit(",
+            4,
+        ),
+        (
+            "every shell command is denied",
+            settings,
+            deny,
+            "[\"Bash\", \"Edit(",
+            4,
+        ),
+        (
+            "a push is denied",
+            settings,
+            deny,
+            "[\"Bash(git push *)\", \"Edit(",
+            4,
+        ),
         ("a Write rule", settings, "Edit(", "Write(", 4),
         (
             "a Write rule beside it",
             settings,
-            "[\"Edit(",
+            deny,
             "[\"Write(tests/fixtures/**)\", \"Edit(",
             4,
         ),
-        ("another folder", settings, "tests/fixtures", "fixtures", 4),
+        (
+            "one folder level only",
+            settings,
+            "tests/fixtures/**",
+            "tests/*.json",
+            4,
+        ),
         (
             "a path from the top of the disk",
             settings,
@@ -595,8 +604,8 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
         (
             "a rule that is not named",
             settings,
-            "[\"Edit(",
-            "[\"Bash\", \"Edit(",
+            deny,
+            "[\"Bash(git push --force *)\", \"Edit(",
             5,
         ),
         (
@@ -606,13 +615,8 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
             "push",
             5,
         ),
-        (
-            "a rule with nothing behind it",
-            why,
-            ": tests are safe to repeat, so they run without a question.",
-            "",
-            5,
-        ),
+        ("a rule with nothing behind it", why, tests, "", 5),
+        ("headings and no reasons", why, whole.as_str(), headings, 5),
     ];
     for (fault, name, from, to, step) in faults {
         println!("fault planted: {fault}");

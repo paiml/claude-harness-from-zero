@@ -12,10 +12,10 @@ equations:
     invariants:
     - the starter has no draft and fails all five steps
     - the solution passes all five steps, with the longer line ends of Windows too
-    - every rule in allow is the test command, nothing wider, and nothing beside the three lists can let more run
-    - no rule in deny or ask stops the test command, and no rule in deny blocks a push, because deny counts before ask and ask before allow
-    - another right answer passes, like a deny rule for all of tests
-    - each rule of the draft has a line in WHY.md with three words or more of reason; whether the reason is good, the check cannot say
+    - the check knows the forms of the rules that the README of the lab lists; it refuses each other rule and each other key, and says that it knows only these forms
+    - no rule is matched against a command or a path, so the check says nothing about what another rule means
+    - defaultMode is absent, "default" or "manual"
+    - WHY.md names each rule of the draft, with three words or more behind it or under it; words in a heading do not count; whether the reason is good, the check cannot say
     - starter and solution are checked by the same file with the same test data
 proof_obligations:
 - id: PT-PRE-001
@@ -26,6 +26,6 @@ proof_obligations:
 falsification_tests:
 - id: FALSIFY-PL-001
   rule: The check of the prompt lab passes for the solution, fails for the starter, and finds each missing point
-  prediction: the solution passes; each of 22 planted faults fails at its step
+  prediction: the solution passes; each of 23 planted faults fails at its step
   test: cargo test --test contract falsify_pl_001 -- --nocapture
   if_fails: A learner gets a green check for rules that are too wide or that Claude Code never matches

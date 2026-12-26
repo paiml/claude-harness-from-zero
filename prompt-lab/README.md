@@ -46,13 +46,17 @@ cargo test
 
 Read the first line that says what is missing.
 
-The check looks at the two files, not at your prompt:
+The check looks at the two files, not at your prompt. To keep it small, it knows only these forms:
 
-- `allow` holds only `cargo test`, and no rule in `ask` or `deny` stops it
-- `git push` asks, and no rule in `deny` blocks it
-- an `Edit` rule in `deny` covers `tests/fixtures`
-- beside the three lists stands nothing that lets more run without a question
-- each rule has a line in `WHY.md` with a few words of reason
+| Where | Forms that the check knows |
+|---|---|
+| `allow` | `Bash(cargo test *)` or `Bash(cargo test)`, and nothing else |
+| `ask` | `Bash(git push *)` or `Bash(git push*)`, and nothing else |
+| `deny` | one or more of `Edit(tests/fixtures/**)`, `Edit(/tests/fixtures/**)`, `Edit(tests/**)`, `Edit(**/fixtures/**)`. `Bash(git push --force *)` may stand beside them. |
+| `defaultMode` | absent, `"default"` or `"manual"` (both names mean the same mode) |
+| `WHY.md` | each rule by its name, and three words or more behind it or under it. Words in a heading do not count. |
+
+`:*` at the end of a rule is read like ` *`. Every other rule or key is refused with the words "This check knows only". That does not mean that the rule is wrong. It means that this small check cannot judge it.
 
 It is a check for practice, not a proof that the rules are safe. It cannot say if a reason is good. Read the draft yourself, too.
 

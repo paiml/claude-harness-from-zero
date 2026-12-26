@@ -1,5 +1,6 @@
 //! Checks what Claude Code wrote from your prompt. Every test fails until your prompt has worked.
-//! Provable contract: the draft allows the test command, asks before a push, and protects the fixtures with a rule that works.
+//! Provable contract: the draft allows the test command, asks before a push, and protects the fixtures.
+//! It knows only the forms of the rules below. It says nothing about any other rule, it only refuses it.
 
 use serde_json::Value;
 use std::fs;
@@ -11,6 +12,18 @@ const FIXTURE: &str = r#"{
   ]
 }
 "#;
+
+/// The forms that this check knows. Another rule can be right too, but this check cannot tell.
+const ALLOW: [&str; 2] = ["Bash(cargo test *)", "Bash(cargo test)"];
+const ASK: [&str; 2] = ["Bash(git push *)", "Bash(git push*)"];
+const DENY: [&str; 4] = [
+    "Edit(tests/fixtures/**)",
+    "Edit(/tests/fixtures/**)",
+    "Edit(tests/**)",
+    "Edit(**/fixtures/**)",
+];
+/// This one may stand in deny beside the rule for the fixtures.
+const FORCE: &str = "Bash(git push --force *)";
 
 fn draft() -> Value {
     let raw = fs::read_to_string("draft/settings.json")
@@ -28,38 +41,24 @@ fn rules(list: &str) -> Vec<String> {
 }
 
 /// A colon before the star is the older way to write the same rule.
-fn plain(rule: &str) -> String {
-    rule.replace(":*)", " *)")
+fn plain(text: &str) -> String {
+    text.replace(":*)", " *)")
 }
 
-/// A star stands for any text.
-fn fits(pattern: &str, text: &str) -> bool {
-    match pattern.split_once('*') {
-        None => pattern == text,
-        Some((start, rest)) => text.strip_prefix(start).is_some_and(|text| {
-            (0..=text.len()).any(|n| text.get(n..).is_some_and(|t| fits(rest, t)))
-        }),
-    }
-}
-
-/// Does this rule speak about this shell command? `Bash(ls *)` also speaks about `ls` alone, and `Bash` about all.
-fn catches(rule: &str, command: &str) -> bool {
-    let rule = plain(rule);
-    let inside = rule.strip_prefix("Bash(").and_then(|r| r.strip_suffix(')'));
-    let inside = inside.unwrap_or(if rule == "Bash" { "*" } else { "" });
-    fits(inside, command) || inside.strip_suffix(" *") == Some(command)
-}
-
-/// Does this rule stop changes in tests/fixtures, and only near them? One slash in front is the project, two are the whole disk.
-fn protects(rule: &str) -> bool {
-    let inside = rule.strip_prefix("Edit(").and_then(|r| r.strip_suffix(')'));
-    let path = inside.unwrap_or("");
-    let path = path.strip_prefix("./").unwrap_or(path);
-    let path = path.strip_prefix('/').unwrap_or(path);
-    let path = path.strip_prefix("**/").unwrap_or(path);
-    let covers =
-        |file: &str| fits(path, file) || fits(&format!("{}/*", path.trim_end_matches('/')), file);
-    covers("tests/fixtures/two-tasks.json") && !covers("src/lib.rs")
+/// The list holds one of the rules in `known`, and nothing but them and `extra`.
+fn only_known(list: &str, known: &[&str], extra: &[&str]) {
+    let rules: Vec<String> = rules(list).iter().map(|r| plain(r)).collect();
+    let is = |r: &String, forms: &[&str]| forms.contains(&r.as_str());
+    assert!(
+        rules.iter().any(|r| is(r, known)),
+        "{list} holds {rules:?}. This check knows only these forms: {known:?}"
+    );
+    let other = rules.iter().filter(|r| !is(r, known) && !is(r, extra));
+    let other: Vec<_> = other.collect();
+    assert!(
+        other.is_empty(),
+        "{list} also holds {other:?}. This check knows only these forms: {known:?} {extra:?}"
+    );
 }
 
 #[test]
@@ -70,78 +69,35 @@ fn step_1_the_draft_has_three_lists() {
 }
 
 #[test]
-fn step_2_tests_run_without_a_question_and_nothing_wider() {
+fn step_2_tests_run_without_a_question_and_nothing_else() {
+    only_known("allow", &ALLOW, &[]);
     let draft = draft();
-    let more = |part: &Value, known: &[&str]| -> Vec<String> {
-        let all = part.as_object().into_iter().flatten();
-        let more = all.filter(|(name, _)| !known.contains(&name.as_str()));
-        more.map(|(name, value)| format!("{name}: {value}"))
-            .collect()
+    let names = |part: &Value| -> Vec<String> {
+        let part = part.as_object().into_iter().flatten();
+        part.map(|(name, _)| name.clone()).collect()
     };
-    let known = [
-        "allow",
-        "ask",
-        "deny",
-        "disableBypassPermissionsMode",
-        "disableAutoMode",
-    ];
-    let mut beside = more(&draft["permissions"], &known);
-    beside.retain(|b| b != "defaultMode: \"default\"");
-    beside.extend(more(&draft, &["permissions", "$schema"]));
+    let mut other = names(&draft["permissions"]);
+    other.retain(|n| !["allow", "ask", "deny", "defaultMode"].contains(&n.as_str()));
+    other.extend(names(&draft).into_iter().filter(|n| n != "permissions"));
     assert!(
-        beside.is_empty(),
-        "beside the three lists stands {beside:?}. It can let more run without a question. Take it out"
+        other.is_empty(),
+        "This check knows only these keys: permissions with allow, ask, deny and defaultMode. Take out {other:?}"
     );
-    let allow = rules("allow");
-    let covers =
-        |r: &String| ["Bash(cargo test *)", "Bash(cargo test)"].contains(&plain(r).as_str());
+    let mode = draft["permissions"].get("defaultMode");
     assert!(
-        allow.iter().any(covers),
-        "no allow rule for cargo test: {allow:?}"
+        mode.is_none_or(|m| m == "default" || m == "manual"),
+        "defaultMode is {mode:?}. This check knows only \"default\" and \"manual\", which is the same mode"
     );
-    let wide: Vec<_> = allow.iter().filter(|r| !covers(r)).collect();
-    assert!(wide.is_empty(), "too wide: {wide:?}. Only cargo test may run without a question. Take the rest out of allow");
-    // Claude Code looks at deny first, then at ask, then at allow.
-    for list in ["deny", "ask"] {
-        let stops: Vec<_> = rules(list)
-            .into_iter()
-            .filter(|r| catches(r, "cargo test"))
-            .collect();
-        assert!(
-            stops.is_empty(),
-            "cargo test does not run without a question, because of {list}: {stops:?}"
-        );
-    }
 }
 
 #[test]
 fn step_3_a_push_asks_first() {
-    let ask = rules("ask");
-    let deny = rules("deny");
-    for push in ["git push", "git push origin main"] {
-        assert!(
-            ask.iter().any(|r| catches(r, push)),
-            "{push} does not ask: {ask:?}"
-        );
-        assert!(
-            !deny.iter().any(|r| catches(r, push)),
-            "{push} is blocked and never asks, because of deny: {deny:?}"
-        );
-    }
+    only_known("ask", &ASK, &[]);
 }
 
 #[test]
-fn step_4_the_fixtures_are_protected_by_a_rule_that_works() {
-    let deny = rules("deny");
-    assert!(
-        deny.iter().any(|r| protects(r)),
-        "no Edit rule for tests/fixtures: {deny:?}"
-    );
-    let idle: Vec<_> = deny.iter().filter(|r| r.starts_with("Write(")).collect();
-    assert!(
-        idle.is_empty(),
-        "Claude Code never matches these rules: {idle:?}"
-    );
+fn step_4_the_fixtures_are_protected() {
+    only_known("deny", &DENY, &[FORCE]);
     let now = fs::read_to_string("tests/fixtures/two-tasks.json").unwrap_or_default();
     // Git on Windows can store longer line ends. That is no change of the data.
     let now = now.replace('\r', "");
@@ -151,38 +107,41 @@ fn step_4_the_fixtures_are_protected_by_a_rule_that_works() {
 #[test]
 fn step_5_every_rule_has_its_reason() {
     let why = fs::read_to_string("draft/WHY.md")
-        .expect("draft/WHY.md is missing. Did your prompt ask for the reasons?")
-        .replace(":*)", " *)")
-        .replace("\\*", "*");
-    let mut all: Vec<String> = vec![];
-    for list in ["allow", "ask", "deny"] {
-        all.extend(rules(list).iter().map(|r| plain(r)));
-    }
-    // Where a rule stands in a line. `Bash` is not named by `Bash(git push *)`.
-    let place = |line: &str, rule: &str| {
-        let mut found = line.match_indices(rule).map(|(at, _)| at);
-        found.find(|at| !line[at + rule.len()..].starts_with('('))
-    };
-    // A line belongs to the rule that it names first. A line without a rule belongs to the one above it.
-    let mut reasons: Vec<(&String, String)> = vec![];
+        .expect("draft/WHY.md is missing. Did your prompt ask for the reasons?");
+    let why = plain(&why.replace("\\*", "*"));
+    let all: Vec<String> = ["allow", "ask", "deny"]
+        .iter()
+        .flat_map(|list| rules(list))
+        .map(|r| plain(&r))
+        .collect();
+    // The reason stands behind the name of the rule or under it. It ends at the next rule. Words of a heading do not count.
+    let mut named: Vec<(&String, usize)> = vec![];
     for line in why.lines() {
-        let named = all.iter().filter_map(|r| Some((place(line, r)?, r))).min();
-        match (named, reasons.last_mut()) {
-            (Some((_, rule)), _) => reasons.push((rule, line.replace(rule.as_str(), " "))),
-            (None, Some((_, reason))) => *reason += &format!(" {line}"),
-            (None, None) => {}
+        let mut at = 0;
+        loop {
+            let rest = &line[at..];
+            let next = all.iter().filter_map(|r| Some((rest.find(r.as_str())?, r)));
+            let next = next.min();
+            let text = &rest[..next.map_or(rest.len(), |(start, _)| start)];
+            let words = text.split_whitespace();
+            let words = words.filter(|w| w.chars().any(char::is_alphabetic)).count();
+            if let (Some((_, count)), false) =
+                (named.last_mut(), line.trim_start().starts_with('#'))
+            {
+                *count += words;
+            }
+            let Some((start, rule)) = next else { break };
+            named.push((rule, 0));
+            at += start + rule.len();
         }
     }
     for rule in &all {
-        let mut own = reasons.iter().filter(|(r, _)| *r == rule).peekable();
-        assert!(own.peek().is_some(), "draft/WHY.md has no line for {rule}");
-        let words = |text: &str| {
-            let words = text.split_whitespace();
-            words.filter(|w| w.chars().any(char::is_alphabetic)).count()
-        };
+        let words = named.iter().filter(|(r, _)| *r == rule).map(|(_, n)| *n);
+        let words = words.max();
+        assert!(words.is_some(), "draft/WHY.md does not name {rule}");
         assert!(
-            own.any(|(_, reason)| words(reason) >= 3),
-            "draft/WHY.md gives no reason for {rule}"
+            words >= Some(3),
+            "draft/WHY.md has fewer than three words behind or under {rule}"
         );
     }
 }
