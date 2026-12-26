@@ -7,7 +7,7 @@ only when you have seen it happen, not when you believe it will.
 
 - [ ] `CLAUDE.md` is short (under about 40 lines). Every line costs context on every turn.
 - [ ] `.claude/settings.json` allows the build and test commands your team runs, and asks for `git push`.
-- [ ] Banned commands are listed in `.claude/hooks/banned.txt`, one fixed fragment per line.
+- [ ] Banned commands are listed in `.claude/hooks/banned.txt`, one command per line, without a regex.
 - [ ] `make check` runs fmt, clippy and tests, and passes on a clean clone.
 - [ ] `scripts/receipt.sh` (or your equivalent) prints a receipt line, and CI runs it.
 

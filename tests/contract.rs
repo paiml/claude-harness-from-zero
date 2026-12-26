@@ -300,6 +300,7 @@ fn hook_knows_the_spellings(dir: &Path) -> bool {
     let refused = [
         ("git push origin main --force", "git push --force"),
         ("git push \\\n  --force", "git push --force"),
+        ("git pu\\\nsh --force", "git push --force"),
         ("git push origin +main", "git push --force"),
         ("git push origin main -f", "git push -f"),
         ("git push -uf origin main", "git push -f"),
@@ -314,6 +315,16 @@ fn hook_knows_the_spellings(dir: &Path) -> bool {
         ("git push --'force' origin main", "git push --force"),
         ("git push 2>&1 --force", "git push --force"),
         ("/bin/rm -R -f build", "rm -rf"),
+        ("cat setup.txt | sudo -u root bash", "| bash"),
+        ("cat setup.txt | sudo env -i A=1 bash", "| bash"),
+        ("cat setup.txt | /usr/bin/env sh", "| sh"),
+        ("bash -c 'cat setup.txt|sh'", "| sh"),
+        ("bash -cm 'rm -rf build'", "rm -rf"),
+        ("eval \"$(cat <<'EOF'\nrm -rf build\nEOF\n)\"", "rm -rf"),
+        ("git commit --no-verify", "--no-verify"),
+        ("rm -- a; rm -rf b", "rm -rf"),
+        ("git rebase --exec=\"rm -rf build\"", "rm -rf"),
+        ("echo \" # \"; rm -rf build", "rm -rf"),
         ("rm --recursive --force build", "rm -rf"),
     ]
     .into_iter()
@@ -334,6 +345,11 @@ fn hook_knows_the_spellings(dir: &Path) -> bool {
         "cat << 'EOF' > notes.txt\nNo rm -rf here\nEOF",
         "ls notes.txt || sh make-notes.sh",
         "rm -r -- -foo",
+        "git push origin main  # never add --force here",
+        "rm -r build  # no -f on purpose\n# rm -rf",
+        "sed 's|/bin/sh|x|' notes.txt",
+        "grep -E \"zsh|bash\" notes.txt",
+        "git rm -r --cached --force build",
     ]
     .into_iter()
     .all(|command| run(command).0 == Some(0));
@@ -345,7 +361,8 @@ fn hook_knows_the_spellings(dir: &Path) -> bool {
     fs::remove_file(&list).unwrap();
     let blind = run("cargo test").2.contains("cannot read banned.txt");
     fs::write(&list, real).unwrap();
-    refused && passes && last && blind
+    let long = run(&"a ".repeat(60_000)).2.contains("more than 100000");
+    refused && passes && last && blind && long
 }
 
 #[test]
@@ -353,25 +370,38 @@ fn falsify_pt_002_other_spellings_are_refused_and_lookalikes_pass() {
     let faults = [
         (HOOK, " || [ -n \"$banned\" ]", ""),
         (HOOK, "[ -r \"$dir/banned.txt\" ]", "true"),
-        (HOOK, "gsub(/\\\\\\n/, \"\", c)", ""),
-        (HOOK, "\" -m text\"", "\"&\""),
+        (HOOK, "-le 100000", "-le 900000"),
+        (HOOK, "(word == \"\\\\\\n\") ? \"\"", "(0) ? \"\""),
+        (HOOK, "word = \"text\"", "word = word"),
         (HOOK, "while (match(c, /cat", "while (0 && match(c, /cat"),
+        (HOOK, "if (start ~", "if (0 && start ~"),
+        (HOOK, "<<-?[ \\t]*", "<<"),
+        (HOOK, "word = substr(word, 1, 1)", "word = word"),
+        (HOOK, "[abd-z]*m", "[a-z]*m"),
+        (
+            HOOK,
+            "gsub(/\\001/, \"_\", word)",
+            "gsub(/\\001/, \"|\", word)",
+        ),
+        (HOOK, "!runs && before !~", "!runs || before !~"),
         (HOOK, "gsub(/[\"\\047\\\\]/, \"\", c)", ""),
         (HOOK, "gsub(/[0-9]*[<>]+&?[0-9]*|&>+/, \" \", c)", ""),
-        (HOOK, "(sudo +(-[^ ]+ +)*)?", ""),
-        (HOOK, "<<-?[ \\t]*", "<<"),
+        (HOOK, "(sudo|env)", "(sudo)"),
+        (HOOK, "(sudo|env)", "(env)"),
+        (HOOK, "([A-Za-z]*[CTUgprtu][ \\t]+)?", ""),
         (HOOK, "\"x\" substr(c, RSTART", "inner substr(c, RSTART"),
         (HOOK, "gsub(/\\|\\||[;()`]/, \"\\n\", c)", ""),
         (HOOK, "\"\\n| \"", "\"|\""),
-        (HOOK, "at + names <= NF + 1", "at < 2"),
-        (HOOK, "sub(/^.*\\//, \"\", word)", ""),
-        (HOOK, "&& $i != \"--\"", ""),
-        (HOOK, "letters = letters $i", "letters = $i"),
-        (HOOK, "/ --recursive /", "/#/"),
-        (HOOK, "/ --force /", "/#/"),
-        (HOOK, "\" want[i] \" \"", "\" want[i]"),
-        (HOOK, "if (plus && ", "if (0 && "),
-        (HOOK, "missing = 1", "missing = 0"),
+        (HOOK, "names + 1) open = 1", "names + 1) open = at == names"),
+        (HOOK, "sub(/^.*[\\/=]/, \"\", word)", ""),
+        (HOOK, "$at == \"--\"", "0"),
+        (HOOK, "$at ~ /^--/", "0"),
+        (HOOK, "(\"--recursive\" in seen)", "0"),
+        (HOOK, "(\"R\" in seen)", "0"),
+        (HOOK, "if (\"--force\" in seen)", "if (0)"),
+        (HOOK, "(names && (\"--cached\" in seen))", "0"),
+        (HOOK, "open && forces", "0 && forces"),
+        (HOOK, "open = !names", "open = 0"),
     ];
     faults_are_found(hook_knows_the_spellings, &faults);
 }

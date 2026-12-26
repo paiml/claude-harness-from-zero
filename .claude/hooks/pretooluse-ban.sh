@@ -6,7 +6,7 @@
 # Every banned command adds a line to a log so the harness can be measured (see L11).
 #
 # This is a list, not a wall: it reads plain commands. It does not know what a script or a variable does.
-# It also refuses some harmless commands with a banned text in them, like grep "zsh|bash" notes.txt.
+# It also refuses some harmless commands with a banned text in them, like grep "rm -rf" notes.txt.
 dir=$(dirname "$0")
 log=${CLAUDE_REFUSAL_LOG:-.claude/refusals.log}
 input=$(cat)
@@ -16,41 +16,62 @@ blind() {
   exit 2
 }
 [ -r "$dir/banned.txt" ] || blind "banned.txt"
+# A hook that runs too long blocks nothing. So a very long call is refused at once.
+[ "${#input}" -le 100000 ] || blind "a call of more than 100000 signs"
 
 # Step 1: take the command out of the JSON, and write each simple command on a line of its own.
-commands=$(printf '%s\n' "$input" | awk '
+commands=$(printf '%s\n' "$input" | LC_ALL=C awk '
   { json = json $0 "\n" }
   END {
     # Inside a JSON text every quote has a \ before it, so "command": can only be the name.
     if (!match(json, /"command"[ \t\r\n]*:[ \t\r\n]*"/)) exit 1
-    json = substr(json, RSTART + RLENGTH)
-    while (match(json, /^[^"\\]*\\/)) {
-      c = c substr(json, 1, RLENGTH - 1)
-      sign = substr(json, RLENGTH + 1, 1)
-      json = substr(json, RLENGTH + 2)
-      if (sign == "n") sign = "\n"
-      else if (sign ~ /[bfrt]/) sign = " "
-      else if (sign == "u") {
-        hex = "0123456789abcdef"
-        code = tolower(substr(json, 1, 4))
-        json = substr(json, 5)
-        code = (code ~ /^00[0-7]/) ? 16 * index(hex, substr(code, 3, 1)) + index(hex, substr(code, 4, 1)) - 17 : 63
-        sign = (code == 10) ? "\n" : (code < 32) ? " " : sprintf("%c", code)
+    many = split(substr(json, RSTART + RLENGTH), part, "\\")
+    for (n = 1; n <= many; n++) {
+      text = part[n]
+      if (n > 1) {
+        sign = substr(text, 1, 1)
+        text = substr(text, 2)
+        if (sign == "") { sign = "\\"; text = part[++n] }
+        else if (sign == "n") sign = "\n"
+        else if (sign ~ /[bfrt]/) sign = " "
+        else if (sign == "u") {
+          hex = "0123456789abcdef"
+          code = tolower(substr(text, 1, 4))
+          text = substr(text, 5)
+          code = (code ~ /^00[0-7]/) ? 16 * index(hex, substr(code, 3, 1)) + index(hex, substr(code, 4, 1)) - 17 : 63
+          sign = (code == 10) ? "\n" : (code < 32) ? " " : sprintf("%c", code)
+        }
+        c = c sign
       }
-      c = c sign
+      end = index(text, "\"")
+      if (end) { c = c substr(text, 1, end - 1); break }
+      c = c text
     }
-    if (!match(json, /^[^"]*"/)) exit 1
-    c = c substr(json, 1, RLENGTH - 1)
+    if (!end) exit 1
 
-    # A message is text, not a command: -m "...", and the lines between cat <<"EOF" and EOF.
+    # The lines between cat <<"EOF" and EOF are text, but not in a comment and not when a shell gets them.
     while (match(c, /cat <<-?[ \t]*["\047]EOF["\047]/)) {
-      start = substr(c, 1, RSTART - 1) "cat "; rest = substr(c, RSTART + RLENGTH)
-      if (!match(rest, /\n[ \t]*EOF/)) break
-      c = start substr(rest, 1, index(rest, "\n") - 1) substr(rest, RSTART + RLENGTH)
+      start = substr(c, 1, RSTART - 1); rest = substr(c, RSTART + RLENGTH)
+      if (start ~ /((-[a-z]*c|eval)[ \t]*"?\$\(|[ \t\n]#[^\n]*|^#[^\n]*)$/ || !match(rest, /\n[ \t]*EOF/)) break
+      c = start "cat " substr(rest, 1, index(rest, "\n") - 1) substr(rest, RSTART + RLENGTH)
     }
-    gsub(/\\\\/, "x", c)                              # \\ is only a sign
-    gsub(/\\\n/, "", c)                               # a \ at the end: the command goes on
-    gsub(/ (-[a-z]*m|--message)[ =]*("([^"\\$`]|\\.)*"|\047[^\047]*\047)/, " -m text", c)
+    # Now sign by sign as the shell reads it: a \ with its sign, a text in quotes, or a comment.
+    rest = "\n" c; c = ""
+    while (match(rest, /\\.|"([^"\\]|\\.)*"|\047[^\047]*\047|[ \t\n;&|()]#[^\n]*/)) {
+      c = c substr(rest, 1, RSTART - 1)
+      word = substr(rest, RSTART, RLENGTH)
+      rest = substr(rest, RSTART + RLENGTH)
+      before = substr(c, length(c) > 20 ? length(c) - 20 : 1)
+      runs = word ~ /^".*(\$\(|`)/
+      if (word ~ /^\\/) word = (word == "\\\n") ? "" : (word ~ /[A-Za-z0-9-]/) ? substr(word, 2) : "_"
+      else if (word !~ /^["\047]/) word = substr(word, 1, 1)
+      else if (!runs && before ~ /[ \t](-[abd-z]*m|--message)[ \t=]*$/) word = "text"      # -m "...": a message
+      else if (!runs && before !~ /[ \t](-[a-z]*c|eval)[ \t]*$/) {                         # "a|b" is no pipe
+        gsub(/\|/, "\001", word); gsub(/\001[ \t]/, "| ", word); gsub(/\001/, "_", word)
+      }
+      c = c word
+    }
+    c = c rest
     gsub(/["\047\\]/, "", c)                          # rm -"r"f is rm -rf
     gsub(/[0-9]*[<>]+&?[0-9]*|&>+/, " ", c)           # sh</dev/null is sh; the & of 2>&1 ends no command
     while (match(c, /[$<>]?\([^()]*\)|`[^`]*`/)) {    # $(...) is a command of its own
@@ -59,47 +80,50 @@ commands=$(printf '%s\n' "$input" | awk '
       c = substr(c, 1, RSTART - 1) "x" substr(c, RSTART + RLENGTH) "\n" inner
     }
     gsub(/\|\||[;()`]/, "\n", c)
-    gsub(/\|&?[ \t\n]*(sudo +(-[^ ]+ +)*)?/, "\n| ", c) # a line with | in front reads from a pipe, with sudo or not
+    # A line with | in front reads from a pipe. sudo and env before the command are left out, with their options.
+    gsub(/\|&?[ \t\n]*(([^ \t\n]*\/)?(sudo|env)[ \t]+((-([A-Za-z]*[CTUgprtu][ \t]+)?[^ \t\n]+|[A-Za-z_]+=[^ \t\n]*)[ \t]+)*)*/, "\n| ", c)
     gsub(/&/, "\n", c)
     print c
   }
 ') || blind "the call"
 
-# Step 2: compare one line of the list with them. One word alone is plain text and may stand anywhere. In a longer line
-# the names stand side by side, and the options stand anywhere behind them: rm -rf is also rm -r build --force.
+# Step 2: compare one line of the list with them. A name alone is plain text and may stand inside a word. Else each word
+# must be there whole: names side by side, options anywhere behind them. So rm -rf is also rm -r build --force.
 is_banned_by() {
-  printf '%s\n' "$commands" | BANNED=$1 awk '
+  printf '%s\n' "$commands" | BANNED=$1 LC_ALL=C awk '
     BEGIN {
       ban = ENVIRON["BANNED"]
       many = split(ban, want, " ")
       while (names < many && want[names + 1] !~ /^-/) names++
+      forces = ban ~ /^git push (--force|-f)$/
+    }
+    function start_again() { open = !names; split("", seen) }
+    function compare() {
+      if (!open || (names && ("--cached" in seen))) return    # git rm --cached deletes no file, and rm does not know it
+      if (("--recursive" in seen) || ("R" in seen)) seen["r"]
+      if ("--force" in seen) seen["f"]
+      for (i = names + 1; i <= many; i++) {
+        if (want[i] !~ /^-[^-]/) { if (!(want[i] in seen)) return }
+        else for (k = 2; k <= length(want[i]); k++) if (!(substr(want[i], k, 1) in seen)) return
+      }
+      found = 1
     }
     many == 1 && names == 1 { if (index($0, ban)) found = 1; next }
     {
-      for (at = 1; at + names <= NF + 1; at++) {
-        for (i = 1; i <= names; i++) {
-          word = $(at + i - 1)
-          if (word != want[i]) sub(/^.*\//, "", word)         # /bin/rm is rm
-          if (word != want[i]) break
+      start_again()
+      for (at = 1; at <= NF; at++) {
+        for (i = at < names ? names + 2 : 1; i <= names; i++) {
+          word = $(at - names + i)
+          if (word != want[i]) sub(/^.*[\/=]/, "", word)      # /bin/rm is rm, --exec=rm too
+          if (word != want[i]) i = names + 1
         }
-        if (i <= names) continue
-        words = " "
-        letters = plus = ""
-        for (i = at + names; i <= NF && $i != "--"; i++) {
-          words = words $i " "
-          if ($i ~ /^-[^-]/) letters = letters $i
-          if ($i ~ /^\+./) plus = 1
-        }
-        if (words ~ / --recursive / || letters ~ /R/) letters = letters "r"
-        if (words ~ / --force /) letters = letters "f"
-        missing = 0
-        for (i = names + 1; i <= many; i++) {
-          if (want[i] !~ /^-[^-]/) { if (!index(words, " " want[i] " ")) missing = 1 }
-          else for (k = 2; k <= length(want[i]); k++) if (!index(letters, substr(want[i], k, 1))) missing = 1
-        }
-        if (plus && ban ~ /^git push (--force|-f)$/) missing = 0  # git push origin +main forces too
-        if (!missing) found = 1
+        if (names && i == names + 1) open = 1
+        else if (names && $at == "--") { compare(); start_again() }
+        else if (open && $at ~ /^--/) seen[$at]
+        else if (open && $at ~ /^-/) for (k = 2; k <= length($at); k++) seen[substr($at, k, 1)]
+        else if (open && forces && $at ~ /^\+./) found = 1    # git push origin +main forces too
       }
+      compare()
     }
     END { exit !found }
   '
