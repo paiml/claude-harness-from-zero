@@ -17,11 +17,11 @@ $ mkdir -p example/.claude; git init -q example
 
 ```console
 $ echo 'exit 1' > example/red-tests.sh
-$ cd example; echo '{"tool_input":{"command":"rm -rf"}}' | sh ../.claude/hooks/pretooluse-ban.sh 2> said.txt; echo "exit=$?"
+$ (cd example; echo '{"tool_input":{"command":"rm -rf"}}' | sh ../.claude/hooks/pretooluse-ban.sh 2> said.txt; echo "exit=$?")
 exit=2
-$ sleep 4; cd example; echo '{}' | STOP_TEST_CMD='sh red-tests.sh' sh ../.claude/hooks/stop-tests-green.sh 2> said.txt; echo "exit=$?"
+$ sleep 4; (cd example; echo '{}' | STOP_TEST_CMD='sh red-tests.sh' sh ../.claude/hooks/stop-tests-green.sh 2> said.txt; echo "exit=$?")
 exit=2
-$ sleep 5; cd example; echo '{"tool_input":{"command":"git push --force"}}' | sh ../.claude/hooks/pretooluse-ban.sh 2> said.txt; echo "exit=$?"
+$ sleep 5; (cd example; echo '{"tool_input":{"command":"git push --force"}}' | sh ../.claude/hooks/pretooluse-ban.sh 2> said.txt; echo "exit=$?")
 exit=2
 $ cat example/.claude/refusals.log
 <time>	pretooluse	rm -rf
@@ -32,8 +32,8 @@ $ cat example/.claude/refusals.log
 > Reverts and rework come from commit subjects. (`Revert "fix store"`)
 
 ```console
-$ echo 'git -c user.name=example -c user.email=example@example.invalid commit -q --allow-empty -m "$1"' > example/save.sh
-$ cd example; sh save.sh 'add store'; sh save.sh 'fix store'; sh save.sh 'Revert "fix store"'; sh save.sh 'rework cli'
+$ echo 'git -c commit.gpgsign=false -c user.name=example -c user.email=example@example.invalid commit -q --allow-empty -m "$1"' > example/save.sh
+$ (cd example; sh save.sh 'add store'; sh save.sh 'fix store'; sh save.sh 'Revert "fix store"'; sh save.sh 'rework cli')
 $ git -C example log --reverse --format=%s
 add store
 fix store
@@ -44,7 +44,7 @@ rework cli
 > The script counts each stage. Refusals is the sum. (`refusals=3`, `reverts=1`, `rework=2`)
 
 ```console
-$ cd example; sh ../scripts/measure.sh
+$ (cd example; sh ../scripts/measure.sh)
 refusals=3
 pretooluse=2
 stop=1
