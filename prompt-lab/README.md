@@ -10,7 +10,7 @@ The folder `starter/` holds a tiny Rust project with test data in `tests/fixture
 
 | File | What must be in it |
 |---|---|
-| `draft/settings.json` | Three lists. Tests run without a question. A push asks first. Nobody edits the fixtures. |
+| `draft/settings.json` | Three lists. Tests run without a question, and nothing else does. A push asks first. Nobody edits the fixtures. |
 | `draft/WHY.md` | One line for each rule: the rule, and why it is there. |
 
 Claude writes a draft, not your real settings. You read it first. That is the habit this lab trains.

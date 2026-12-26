@@ -389,3 +389,157 @@ fn falsify_rf_002_each_refusal_is_counted_once() {
     ];
     faults_are_found(measure_keeps_its_contract, &faults);
 }
+
+/// Runs the check of the prompt lab in `dir` and gives the numbers of the steps that fail. No network, no model.
+fn lab_fails(dir: &Path) -> Vec<u32> {
+    let mut cargo = Command::new(env!("CARGO"));
+    cargo
+        .args(["test", "--offline", "--quiet", "--test", "lab"])
+        .current_dir(dir);
+    cargo.args(["--", "--format", "pretty", "--color", "never"]);
+    cargo.env(
+        "CARGO_TARGET_DIR",
+        concat!(env!("CARGO_TARGET_TMPDIR"), "/prompt-lab"),
+    );
+    // A coverage run measures this repo, not the lab.
+    for name in [
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "LLVM_PROFILE_FILE",
+    ] {
+        cargo.env_remove(name);
+    }
+    let out = String::from_utf8(cargo.output().unwrap().stdout).unwrap();
+    assert!(
+        out.contains("running 5 tests"),
+        "the check did not run: {out}"
+    );
+    let failed = |n: &u32| {
+        out.lines()
+            .any(|l| l.starts_with(&format!("test step_{n}_")) && l.ends_with("FAILED"))
+    };
+    (1..=5).filter(failed).collect()
+}
+
+/// contracts/prompt-lab-v1.yaml. Each fault changes one file of the solution.
+#[test]
+fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/lab.rs",
+        "tests/fixtures/two-tasks.json",
+    ];
+    let draft = ["draft/settings.json", "draft/WHY.md"];
+    for folder in ["src", "tests/fixtures", "draft"] {
+        fs::create_dir_all(dir.path().join(folder)).unwrap();
+    }
+    fs::copy("Cargo.lock", dir.path().join("Cargo.lock")).unwrap();
+    let solution = |name: &str| fs::read_to_string(format!("prompt-lab/solution/{name}")).unwrap();
+    let write = |name: &str, text: &str| fs::write(dir.path().join(name), text).unwrap();
+    for name in files {
+        assert_eq!(
+            solution(name),
+            fs::read_to_string(format!("prompt-lab/starter/{name}")).unwrap(),
+            "{name}"
+        );
+        write(name, &solution(name));
+    }
+    assert!(!Path::new("prompt-lab/starter/draft").exists());
+    assert_eq!(lab_fails(dir.path()), [1, 2, 3, 4, 5], "the starter");
+    draft.iter().for_each(|name| write(name, &solution(name)));
+    assert!(lab_fails(dir.path()).is_empty(), "the solution");
+    // Git on Windows can store longer line ends. That is no fault.
+    write(files[3], &solution(files[3]).replace('\n', "\r\n"));
+    assert!(lab_fails(dir.path()).is_empty(), "longer line ends");
+    write(files[3], &solution(files[3]));
+
+    let [settings, why] = draft;
+    let faults = [
+        ("no JSON", settings, "{", "", 1),
+        ("empty list", settings, "[\"Bash(git push *)\"]", "[]", 1),
+        ("allow all of cargo", settings, "cargo test *", "cargo *", 2),
+        (
+            "allow git too",
+            settings,
+            "[\"Bash(cargo",
+            "[\"Bash(git *)\", \"Bash(cargo",
+            2,
+        ),
+        (
+            "allow rm too",
+            settings,
+            "[\"Bash(cargo",
+            "[\"Bash(rm *)\", \"Bash(cargo",
+            2,
+        ),
+        (
+            "allow git without a space",
+            settings,
+            "[\"Bash(cargo",
+            "[\"Bash(git*)\", \"Bash(cargo",
+            2,
+        ),
+        (
+            "allow everything",
+            settings,
+            "[\"Bash(cargo",
+            "[\"Bash(:*)\", \"Bash(cargo",
+            2,
+        ),
+        (
+            "a push does not ask",
+            settings,
+            "git push *",
+            "git status *",
+            3,
+        ),
+        ("a Write rule", settings, "Edit(", "Write(", 4),
+        (
+            "a Write rule beside it",
+            settings,
+            "[\"Edit(",
+            "[\"Write(tests/fixtures/**)\", \"Edit(",
+            4,
+        ),
+        ("another folder", settings, "tests/fixtures", "fixtures", 4),
+        (
+            "a path from the top of the disk",
+            settings,
+            "Edit(tests",
+            "Edit(//tests",
+            4,
+        ),
+        ("changed test data", files[3], "ship the course", "done", 4),
+        (
+            "a rule without a reason",
+            why,
+            "Bash(git push *)",
+            "push",
+            5,
+        ),
+        (
+            "a rule with nothing behind it",
+            why,
+            ": tests are safe to repeat, so they run without a question.",
+            "",
+            5,
+        ),
+    ];
+    for (fault, name, from, to, step) in faults {
+        println!("fault planted: {fault}");
+        let good = solution(name);
+        assert!(good.contains(from), "{fault}");
+        write(name, &good.replacen(from, to, 1));
+        let failed = lab_fails(dir.path());
+        assert!(
+            failed.contains(&step),
+            "{fault}: step {step} passes, {failed:?}"
+        );
+        println!("fault refused: {fault}");
+        write(name, &good);
+    }
+}
