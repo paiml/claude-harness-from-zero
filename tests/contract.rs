@@ -219,7 +219,7 @@ fn hook_keeps_its_contract(dir: &Path) -> bool {
         ("rm -rf", json!({"command": "rm -rf target"})),
         (
             "git push -f",
-            json!({"command": "git status", "description": "then git push -f"}),
+            json!({"command": "git push -f origin main", "description": "publish"}),
         ),
     ];
     let explains = (1..).zip(calls).all(|(count, (banned, call))| {
@@ -232,11 +232,12 @@ fn hook_keeps_its_contract(dir: &Path) -> bool {
     let nothing = (Some(0), String::new(), String::new());
     let mut allowed = [
         json!({"command": "cargo test"}),
-        json!({"command": "cargo test", "description": "the tests"}),
+        json!({"command": "git status", "description": "then git push -f"}),
     ]
     .into_iter();
     let quiet = allowed.all(|call| pre_tool_use(dir, call) == nothing);
-    decides && explains && quiet && lines() == before
+    let unread = pre_tool_use(dir, json!({"description": "a call without a command"})).0 == Some(2);
+    decides && explains && quiet && unread && lines() == before
 }
 
 const HOOK: &str = ".claude/hooks/pretooluse-ban.sh";
@@ -269,17 +270,7 @@ fn faults_are_found(keeps: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
 fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
     let faults = [
         (HOOK, "exit 2", "exit 1"),
-        (
-            HOOK,
-            "exit 2",
-            "case $input in *description*) exit 0 ;; esac; exit 2",
-        ),
         (HOOK, "\nexit 0", "\nexit 2"),
-        (
-            HOOK,
-            "\nexit 0",
-            "\ncase $input in *description*) exit 0 ;; esac; exit 2",
-        ),
         (HOOK, "\nexit 0", "\necho allowed\nexit 0"),
         (HOOK, "\nexit 0", "\n: > \"$log\"\nexit 0"),
         (HOOK, ">> \"$log\"", "> /dev/null"),
@@ -288,8 +279,8 @@ fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
         (HOOK, "\"$banned\" >&2", "\"$banned\""),
         (HOOK, "is banned here", "is fine"),
         (HOOK, ".\\n' \"$banned\"", ".\\n' \"rm -rf\""),
-        (HOOK, "input=$(cat)", "input=$(sed 's/description.*//')"),
-        (HOOK, "*\"$banned\"*", "*\" $banned\"*"),
+        (HOOK, "/\"command\"[", "/\"description\"["),
+        (HOOK, "through.\" >&2\n  exit 2", "through.\" >&2\n  exit 0"),
         (HOOK, "#!/bin/sh", "#!/bin/no-such-shell"),
         (LIST, "--no-verify\n", ""),
         (LIST, "git push -f", "git push"),
