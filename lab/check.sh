@@ -142,7 +142,7 @@ EOF
 
 # fresh: a new scratch copy of the starter (symlinks followed, so writes stay inside it).
 fresh() {
-  rm -rf "${project:?}"
+  rm -rf "${project:?}" || fail "cannot clear the old copy"
   if ! cp -RL "$starter" "$project"; then
     fail "cannot copy the starter"
   fi

@@ -4,6 +4,7 @@ WT   ?= ../tasks-claude-$(NAME)
 .PHONY: gate check history claude-worktree claude-worktree-clean
 
 gate: check
+	sh scripts/shell-lint.sh
 	sh scripts/coverage-gate.sh
 
 # A shallow clone, like the one of the CI, has no lesson tags: get all branches with their history. No answer from git is an error.
