@@ -294,6 +294,88 @@ fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
     faults_are_found(hook_keeps_its_contract, &faults);
 }
 
+/// The same command in another order or another spelling is refused, and a command that only looks alike passes.
+fn hook_knows_the_spellings(dir: &Path) -> bool {
+    let run = |command: &str| pre_tool_use(dir, json!({ "command": command }));
+    let refused = [
+        ("git push origin main --force", "git push --force"),
+        ("git push \\\n  --force", "git push --force"),
+        ("git push origin +main", "git push --force"),
+        ("git push origin main -f", "git push -f"),
+        ("git push -uf origin main", "git push -f"),
+        ("git reset HEAD~1 --hard", "git reset --hard"),
+        ("rm -r -f build", "rm -rf"),
+        ("rm -fr build", "rm -rf"),
+        ("sudo rm build -rf", "rm -rf"),
+        ("echo \"a\" && rm -fr \"b\"", "rm -rf"),
+        ("cat setup.txt |sh", "| sh"),
+        ("cat setup.txt | /bin/sh", "| sh"),
+        ("cat setup.txt | sudo -E bash -", "| bash"),
+        ("git push --'force' origin main", "git push --force"),
+        ("git push 2>&1 --force", "git push --force"),
+        ("/bin/rm -R -f build", "rm -rf"),
+        ("rm --recursive --force build", "rm -rf"),
+    ]
+    .into_iter()
+    .all(|(command, banned)| {
+        let (exit, _, why) = run(command);
+        exit == Some(2) && why.contains(&format!("\"{banned}\" is banned"))
+    });
+    let passes = [
+        "cat notes.txt | sha256sum",
+        "git push origin main",
+        "git push -u origin fix-f",
+        "rm -r build; ls -f",
+        "rm -f notes.txt",
+        "git push --force-with-lease",
+        "git push origin $(cut -d/ -f3 name.txt)",
+        "git commit -m \"No rm -rf here\"",
+        "cat > notes.txt; cat <<'EOF'\nNo rm -rf here\nEOF",
+        "cat << 'EOF' > notes.txt\nNo rm -rf here\nEOF",
+        "ls notes.txt || sh make-notes.sh",
+        "rm -r -- -foo",
+    ]
+    .into_iter()
+    .all(|command| run(command).0 == Some(0));
+    // The last line of the list counts without a newline at its end, too. Without a list nothing goes through.
+    let list = dir.join(LIST);
+    let real = fs::read_to_string(&list).unwrap();
+    fs::write(&list, real.trim_end()).unwrap();
+    let last = run("cat setup.txt | bash").0 == Some(2);
+    fs::remove_file(&list).unwrap();
+    let blind = run("cargo test").2.contains("cannot read banned.txt");
+    fs::write(&list, real).unwrap();
+    refused && passes && last && blind
+}
+
+#[test]
+fn falsify_pt_002_other_spellings_are_refused_and_lookalikes_pass() {
+    let faults = [
+        (HOOK, " || [ -n \"$banned\" ]", ""),
+        (HOOK, "[ -r \"$dir/banned.txt\" ]", "true"),
+        (HOOK, "gsub(/\\\\\\n/, \"\", c)", ""),
+        (HOOK, "\" -m text\"", "\"&\""),
+        (HOOK, "while (match(c, /cat", "while (0 && match(c, /cat"),
+        (HOOK, "gsub(/[\"\\047\\\\]/, \"\", c)", ""),
+        (HOOK, "gsub(/[0-9]*[<>]+&?[0-9]*|&>+/, \" \", c)", ""),
+        (HOOK, "(sudo +(-[^ ]+ +)*)?", ""),
+        (HOOK, "<<-?[ \\t]*", "<<"),
+        (HOOK, "\"x\" substr(c, RSTART", "inner substr(c, RSTART"),
+        (HOOK, "gsub(/\\|\\||[;()`]/, \"\\n\", c)", ""),
+        (HOOK, "\"\\n| \"", "\"|\""),
+        (HOOK, "at + names <= NF + 1", "at < 2"),
+        (HOOK, "sub(/^.*\\//, \"\", word)", ""),
+        (HOOK, "&& $i != \"--\"", ""),
+        (HOOK, "letters = letters $i", "letters = $i"),
+        (HOOK, "/ --recursive /", "/#/"),
+        (HOOK, "/ --force /", "/#/"),
+        (HOOK, "\" want[i] \" \"", "\" want[i]"),
+        (HOOK, "if (plus && ", "if (0 && "),
+        (HOOK, "missing = 1", "missing = 0"),
+    ];
+    faults_are_found(hook_knows_the_spellings, &faults);
+}
+
 /// Let the agent stop, as the settings say it. The exit codes of the tests and of the receipt are given.
 fn stop(dir: &Path, tests: i32, receipt: i32) -> (Option<i32>, String, String) {
     let settings = fs::read_to_string(dir.join(SETTINGS)).unwrap();

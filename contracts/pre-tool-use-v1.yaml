@@ -29,3 +29,8 @@ falsification_tests:
   prediction: the hook of this repo keeps the rule; each of 17 planted faults breaks it
   test: cargo test --test contract falsify_pt_001 -- --nocapture
   if_fails: The agent can force-push or delete, nobody sees that it tried, or normal work is held up
+- id: FALSIFY-PT-002
+  rule: Another order or another spelling of the same options is refused too, and a command that only looks alike passes
+  prediction: the hook of this repo keeps the rule; each of 21 planted faults breaks it
+  test: cargo test --test contract falsify_pt_002 -- --nocapture
+  if_fails: A force push with the option at the end goes through, or a harmless checksum is held up
