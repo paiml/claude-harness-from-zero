@@ -18,7 +18,7 @@ $ echo "pieces=$(grep -vc '^#' .claude/hooks/banned.txt)"
 pieces=7
 ```
 
-> Then you write a fake call, a force push. You pipe it into the script. Look at the answer. Blocked, exit code two, and the message names the list. (`BLOCKED`, `.claude/hooks/banned.txt`, `exit=2`)
+> Now you write a fake call, a force push. You pipe it into the script. Look at the answer. Blocked, exit code two, and the message names the list. (`BLOCKED`, `.claude/hooks/banned.txt`, `exit=2`)
 
 ```console
 $ echo '{"tool_input":{"command":"git push --force"}}' > bad.json
