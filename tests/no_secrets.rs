@@ -62,3 +62,41 @@ fn a_folder_without_git_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert_eq!(scan(dir.path()).0, Some(2));
 }
+
+/// A tracked file that .gitignore names, a binary file and a UTF-16 file can hold a key, too.
+#[test]
+fn a_key_is_found_in_each_kind_of_file() {
+    let key = format!("ghp{}{}", "_", "a1B2".repeat(9));
+    let wide = |order: fn(u16) -> [u8; 2]| -> Vec<u8> {
+        let text = format!("\u{feff}key={key}\n");
+        text.encode_utf16().flat_map(order).collect()
+    };
+    let kinds: [(&str, Vec<u8>); 7] = [
+        ("ignored.txt", key.clone().into_bytes()),
+        ("marked.bin", key.clone().into_bytes()),
+        ("undiffed.lock", key.clone().into_bytes()),
+        ("zero.dat", format!("a\0b\n{key}\0").into_bytes()),
+        ("little.txt", wide(u16::to_le_bytes)),
+        ("big.txt", wide(u16::to_be_bytes)),
+        ("schön \"1\".txt", key.clone().into_bytes()),
+    ];
+    for (name, bytes) in kinds {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |name: &str, bytes: &[u8]| fs::write(dir.path().join(name), bytes).unwrap();
+        put(name, &bytes);
+        put(".gitignore", b"ignored.txt\n");
+        put(".gitattributes", b"*.bin binary\n*.lock -diff\n");
+        for words in [vec!["init", "-q"], vec!["add", "-f", name]] {
+            let mut git = Command::new("git");
+            let done = git.args(words).current_dir(dir.path()).status();
+            assert!(done.unwrap().success());
+        }
+        let expected = (Some(1), format!("a key stands in {name}\n"));
+        assert_eq!(scan(dir.path()), expected);
+        // A tracked file that is not there cannot be read, and that is not green.
+        fs::remove_file(dir.path().join(name)).unwrap();
+        let (code, said) = scan(dir.path());
+        assert_eq!(code, Some(2), "{said}");
+        assert!(said.contains("cannot read"), "{said}");
+    }
+}

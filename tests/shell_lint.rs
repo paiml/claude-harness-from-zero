@@ -1,4 +1,4 @@
-//! scripts/shell-lint.sh is red for a script with an error, counts warnings, and says when it measured nothing.
+//! scripts/shell-lint.sh is red for a script that is broken or has an error, counts warnings, and says when it measured nothing.
 
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
@@ -24,7 +24,9 @@ fn lint(files: &[(&str, &str)], version: &str, word: &str) -> (Option<i32>, Stri
         .status();
     assert!(git.unwrap().success());
     for (name, text) in files {
-        fs::write(Path::new(repo.path()).join(name), text).unwrap();
+        let file = Path::new(repo.path()).join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
     }
     let path = format!(
         "{}:{}",
@@ -56,7 +58,7 @@ fn warnings_are_counted_and_do_not_stop_the_gate() {
 #[test]
 fn a_planted_fault_is_red_in_each_kind_of_shell_file() {
     let line = "#!/bin/sh\neval \"$1\"\n";
-    for name in ["bad.sh", "bad", "two words.sh"] {
+    for name in ["bad.sh", "bad", "two words.sh", "schön.sh"] {
         let (code, said) = lint(&[GOOD, (name, line)], "8.1.0", "eval");
         assert_eq!(code, Some(1), "{name}: {said}");
         let wanted = format!("error in {name}: SEC001 in line 2: eval");
@@ -69,6 +71,7 @@ fn nothing_measured_is_not_green() {
     let broken = ("broken.sh", "# BROKEN\n");
     for (files, version, word, reason) in [
         (vec![GOOD], "8.0.0", "eval", "needs bashrs 8.1.0"),
+        (vec![GOOD], "8.1.0-rc.1", "eval", "needs bashrs 8.1.0"),
         (vec![GOOD], "8.1.0", "no such word", "did not refuse"),
         (vec![GOOD, broken], "8.1.0", "eval", "no report"),
         (vec![], "8.1.0", "eval", "no shell file"),
@@ -76,5 +79,51 @@ fn nothing_measured_is_not_green() {
         let (code, said) = lint(&files, version, word);
         assert_eq!(code, Some(2), "{reason}: {said}");
         assert!(said.contains(reason), "{reason}: {said}");
+    }
+}
+
+/// bashrs 8.1.0 calls most of these clean, so the shell itself has to read them.
+#[test]
+fn a_script_that_the_shell_cannot_read_is_red() {
+    for text in [
+        "if true; then\necho a\n",
+        "for a in 1 2; do\necho a\n",
+        "case a in\na) echo a ;;\n",
+        "if true\necho a\nfi\n",
+        "f() {\necho a\n",
+        "echo \"$(date\"\n",
+    ] {
+        for first in ["#!/bin/sh\n", "#!/usr/bin/env bash\n"] {
+            let script = format!("{first}{text}");
+            let (code, said) = lint(&[GOOD, ("broken", &script)], "8.1.0", "eval");
+            assert_eq!(code, Some(1), "{script}{said}");
+            assert!(said.contains("sh cannot read it"), "{script}{said}");
+        }
+    }
+    // The first line says which shell reads the file: sh does not know this one.
+    let bash = ("list", "#!/bin/bash\na=(1 2)\necho \"${a[@]}\"\n");
+    assert_eq!(lint(&[GOOD, bash], "8.1.0", "eval").0, Some(0));
+}
+
+#[test]
+fn a_rule_is_switched_off_only_with_a_reason() {
+    let off = ("off.sh", "# bashrs disable-file=SEC001\necho a\n");
+    let list = "scripts/shell-lint-allowed.txt";
+    let (code, said) = lint(&[off], "8.1.0", "eval");
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("switches SEC001 off"), "{said}");
+    for (line, wanted) in [
+        (
+            "off.sh SEC001 this text comes from us, not from a user\n",
+            0,
+        ),
+        ("off.sh SEC001 why\n", 1),
+        (
+            "other.sh SEC001 this text comes from us, not from a user\n",
+            1,
+        ),
+    ] {
+        let (code, said) = lint(&[off, (list, line)], "8.1.0", "eval");
+        assert_eq!(code, Some(wanted), "{line}{said}");
     }
 }
