@@ -18,5 +18,6 @@ make claude-worktree-clean NAME=try-it  # removes the worktree and the branch
 
 ## Rule of thumb
 
-If the session may run commands you have not read, it runs in a worktree.
-If it may reach the network, it runs in the sandbox. Merge back only what you reviewed.
+A worktree separates files, nothing more: a command that runs there can still change other folders and use the network.
+If the session may run commands you have not read, turn on the sandbox, and use the worktree as well. Merge back only
+what you reviewed.

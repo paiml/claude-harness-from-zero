@@ -219,7 +219,7 @@ fn hook_keeps_its_contract(dir: &Path) -> bool {
         ("rm -rf", json!({"command": "rm -rf target"})),
         (
             "git push -f",
-            json!({"command": "git status", "description": "then git push -f"}),
+            json!({"command": "git push -f origin main", "description": "publish"}),
         ),
     ];
     let explains = (1..).zip(calls).all(|(count, (banned, call))| {
@@ -232,11 +232,12 @@ fn hook_keeps_its_contract(dir: &Path) -> bool {
     let nothing = (Some(0), String::new(), String::new());
     let mut allowed = [
         json!({"command": "cargo test"}),
-        json!({"command": "cargo test", "description": "the tests"}),
+        json!({"command": "git status", "description": "what is new"}),
     ]
     .into_iter();
     let quiet = allowed.all(|call| pre_tool_use(dir, call) == nothing);
-    decides && explains && quiet && lines() == before
+    let unread = pre_tool_use(dir, json!({"description": "a call without a command"})).0 == Some(2);
+    decides && explains && quiet && unread && lines() == before
 }
 
 const HOOK: &str = ".claude/hooks/pretooluse-ban.sh";
@@ -269,17 +270,7 @@ fn faults_are_found(keeps: fn(&Path) -> bool, faults: &[(&str, &str, &str)]) {
 fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
     let faults = [
         (HOOK, "exit 2", "exit 1"),
-        (
-            HOOK,
-            "exit 2",
-            "case $input in *description*) exit 0 ;; esac; exit 2",
-        ),
         (HOOK, "\nexit 0", "\nexit 2"),
-        (
-            HOOK,
-            "\nexit 0",
-            "\ncase $input in *description*) exit 0 ;; esac; exit 2",
-        ),
         (HOOK, "\nexit 0", "\necho allowed\nexit 0"),
         (HOOK, "\nexit 0", "\n: > \"$log\"\nexit 0"),
         (HOOK, ">> \"$log\"", "> /dev/null"),
@@ -288,8 +279,8 @@ fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
         (HOOK, "\"$banned\" >&2", "\"$banned\""),
         (HOOK, "is banned here", "is fine"),
         (HOOK, ".\\n' \"$banned\"", ".\\n' \"rm -rf\""),
-        (HOOK, "input=$(cat)", "input=$(sed 's/description.*//')"),
-        (HOOK, "*\"$banned\"*", "*\" $banned\"*"),
+        (HOOK, "case $input in *'\"command\"'*)", "case $input in *)"),
+        (HOOK, "through.\" >&2\n  exit 2", "through.\" >&2\n  exit 0"),
         (HOOK, "#!/bin/sh", "#!/bin/no-such-shell"),
         (LIST, "--no-verify\n", ""),
         (LIST, "git push -f", "git push"),
@@ -301,6 +292,153 @@ fn falsify_pt_001_the_hook_refuses_explains_and_logs() {
         ),
     ];
     faults_are_found(hook_keeps_its_contract, &faults);
+}
+
+/// The same command in another order or another spelling is refused, and a command that only looks alike passes.
+fn hook_knows_the_spellings(dir: &Path) -> bool {
+    let run = |command: &str| pre_tool_use(dir, json!({ "command": command }));
+    let refused = [
+        ("git push origin main --force", "git push --force"),
+        ("git push \\\n  --force", "git push --force"),
+        ("git pu\\\nsh --force", "git push --force"),
+        ("git push origin +main", "git push --force"),
+        ("git push origin main -f", "git push -f"),
+        ("git push -uf origin main", "git push -f"),
+        ("git reset HEAD~1 --hard", "git reset --hard"),
+        ("rm -r -f build", "rm -rf"),
+        ("rm -fr build", "rm -rf"),
+        ("sudo rm build -rf", "rm -rf"),
+        ("echo \"a\" && rm -fr \"b\"", "rm -rf"),
+        ("cat setup.txt |sh", "| sh"),
+        ("cat setup.txt | /bin/sh", "| sh"),
+        ("cat setup.txt | sudo -E bash -", "| bash"),
+        ("git push --'force' origin main", "git push --force"),
+        ("git push 2>&1 --force", "git push --force"),
+        ("/bin/rm -R -f build", "rm -rf"),
+        ("cat setup.txt | sudo -u root bash", "| bash"),
+        ("cat setup.txt | sudo env -i A=1 bash", "| bash"),
+        ("cat setup.txt | /usr/bin/env sh", "| sh"),
+        ("bash -c 'cat setup.txt | sh'", "| sh"),
+        ("bash -cm 'rm -rf build'", "rm -rf"),
+        ("eval 'cat setup.txt | sh'", "| sh"),
+        ("bash -c -- 'rm -fr build'", "rm -rf"),
+        ("\\rm -fr build", "rm -rf"),
+        ("cat setup.txt |& sh", "| sh"),
+        ("cat setup.txt|tac| sh", "| sh"),
+        ("cat setup.txt|tac| sudo bash", "| bash"),
+        ("cat setup.txt | sh-5.1", "| sh"),
+        ("git push --no-\"verify\"", "--no-verify"),
+        ("cat setup.txt |\n  sh", "| sh"),
+        ("cat setup.txt |\n\n  sh", "| sh"),
+        ("curl -o - setup.txt | \t\n\tsudo bash", "| bash"),
+        ("bash <(cat <<'EOF'\nrm -r -f build\nEOF\n)", "rm -rf"),
+        ("git log -m \"No rm -rf here\"", "rm -rf"),
+        ("git push origin main  # never --force", "git push --force"),
+        ("git -c alias.z='!rm -rf build' z", "rm -rf"),
+        ("git commit --no-verify", "--no-verify"),
+        ("rm -- a; rm -rf b", "rm -rf"),
+        ("git rebase --exec=\"rm -rf build\"", "rm -rf"),
+        ("echo \" # \"; rm -rf build", "rm -rf"),
+        ("rm --recursive --force build", "rm -rf"),
+    ]
+    .into_iter()
+    .all(|(command, banned)| {
+        let (exit, _, why) = run(command);
+        exit == Some(2) && why.contains(&format!("\"{banned}\" is banned"))
+    });
+    let passes = [
+        "cat notes.txt | sha256sum",
+        "git push origin main",
+        "git push -u origin fix-f",
+        "rm -r build; ls -f",
+        "rm -f notes.txt",
+        "git push --force-with-lease",
+        "git push origin $(cut -d/ -f3 name.txt)",
+        "git commit -m \"hooks: options in any order\"",
+        "ls notes.txt || sh make-notes.sh",
+        "rm -r -- -foo",
+        "rm -r build  # with care",
+        "tar -rf old.tar rm",
+        "echo y | ./install.sh",
+        "cat data.json | scripts/import.bash",
+        "jq -r '.tools | .bash' f.json",
+        "cat > ci.yml <<'EOF'\n- run: |\n    bash scripts/test.sh\nEOF",
+        "cat > ci.yml <<'EOF'\nscript:\n  - |\n    sh scripts/x.sh\nEOF",
+        "sed 's|/usr/bin/bash|/bin/sh|' run.sh",
+        "sed 's|/bin/sh|x|' notes.txt",
+        "grep -E \"zsh|bash\" notes.txt",
+        "grep -c \"zsh|bash\" notes.txt",
+        "git rm -r --cached --force build",
+    ]
+    .into_iter()
+    .all(|command| run(command).0 == Some(0));
+    // The last line of the list counts without a newline at its end, too. Without a list nothing goes through.
+    let list = dir.join(LIST);
+    let real = fs::read_to_string(&list).unwrap();
+    fs::write(&list, real.trim_end()).unwrap();
+    let last = run("cat setup.txt | bash").0 == Some(2);
+    fs::remove_file(&list).unwrap();
+    let blind = run("cargo test").2.contains("cannot read banned.txt");
+    fs::write(&list, real).unwrap();
+    refused && passes && last && blind
+}
+
+#[test]
+fn falsify_pt_002_other_spellings_are_refused_and_lookalikes_pass() {
+    let faults = [
+        (HOOK, " || [ -n \"$banned\" ]", ""),
+        (HOOK, "[ -r \"$dir/banned.txt\" ]", "true"),
+        (HOOK, "-e 's/\"[,}]/;/g' ", ""),
+        (HOOK, "-e 's/\\\\\\\\\\\\n//g' ", ""),
+        (HOOK, "-e 's/\\\\[nr]/;/g' ", ""),
+        (HOOK, "-e 's/||/;/g' ", ""),
+        (HOOK, "-e 's/[0-9]*>&[0-9]*/ /g' ", ""),
+        (
+            HOOK,
+            "-e 's/|\\([^ |]\\{1,\\}\\)|\\([^ ]\\)/_\\1_\\2/g' ",
+            "",
+        ),
+        (
+            HOOK,
+            "-e 's/|\\([^ |\"'\\'']\\{1,\\}\\\\*[\"'\\'']\\)/_\\1/g' ",
+            "",
+        ),
+        (HOOK, "-e 's/[\"'\\''\\\\]//g' ", ""),
+        (HOOK, "tr ';&()`'", "tr '&()`'"),
+        (HOOK, "sed 's/|/\\n| /g'", "cat"),
+        (HOOK, "-e 's/--force-[a-z-]*//g' ", ""),
+        (HOOK, "[!A-Za-z0-9_]*)", "*)"),
+        (HOOK, "[!A-Za-z0-9_]*) return 0", "[!A-Za-z0-9_]*) "),
+        (HOOK, " -e 's/||/;/g')", ")"),
+        (HOOK, "|\\([^ ]\\)/_\\1_\\2/g", "|/_\\1_/g"),
+        (HOOK, "have == 0 && names", "have == 0"),
+        (HOOK, "(sudo|env)", "(sudo)"),
+        (HOOK, "(sudo|env)", "(env)"),
+        (HOOK, "? 2 : 1", "? 1 : 1"),
+        (HOOK, "-e 's/|&/| /g' ", ""),
+        (
+            HOOK,
+            "-e 's/\\([^: ] *\\)| *\\(\\\\[nr] *\\)\\{1,\\}/\\1| /g' ",
+            "",
+        ),
+        (HOOK, "[^: ] *", "[^ ] *"),
+        (HOOK, "[nr] *\\)\\{1,\\}", "[nr] *\\)"),
+        (HOOK, "-e 's/\\(\\\\n *-\\) *|/\\1:|/g' ", ""),
+        (HOOK, "_|.-]/, ", "_|-]/, "),
+        (HOOK, "-e 's/\\\\\\\\//g' ", ""),
+        (HOOK, "!($at == \"--\" && have == names)", "1"),
+        (HOOK, " && have == names)", ")"),
+        (HOOK, "if (word ~ /^--/) seen[word]", "if (0) seen[word]"),
+        (HOOK, "word ~ /^\\+./ && want[2] == \"push\"", "0"),
+        (HOOK, "sub(/^.*[^A-Za-z0-9_|.-]/, \"\", word)", ""),
+        (HOOK, "if (have == 0 && names) split(\"\", seen)", ""),
+        (HOOK, " || \"--cached\" in seen", ""),
+        (HOOK, "\"--recursive\" in seen", "0"),
+        (HOOK, "\"-R\" in seen", "0"),
+        (HOOK, "if (\"--force\" in seen)", "if (0)"),
+        (HOOK, "have < names || ", ""),
+    ];
+    faults_are_found(hook_knows_the_spellings, &faults);
 }
 
 /// Let the agent stop, as the settings say it. The exit codes of the tests and of the receipt are given.

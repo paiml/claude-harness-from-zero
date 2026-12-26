@@ -1,4 +1,4 @@
-# One banned fragment per line (fixed text, not a regex). Lines starting with # are comments.
+# One banned command per line: the names, then the options, which count in any order. Lines starting with # are comments.
 git push --force
 git push -f
 git reset --hard
