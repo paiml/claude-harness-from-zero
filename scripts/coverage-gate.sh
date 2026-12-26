@@ -18,6 +18,8 @@ comply() {
 
 coverage() {
   if [ "${COVERAGE_GENERATE:-1}" = 1 ]; then
+    # --no-report keeps the data of the last run. A line that only a removed test ran would still count as covered.
+    cargo llvm-cov clean --workspace
     cargo llvm-cov test --no-report
     cargo llvm-cov report --json --output-path "$json"
   fi
