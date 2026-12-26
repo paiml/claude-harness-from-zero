@@ -1,0 +1,32 @@
+metadata:
+  version: 1.0.0
+  kind: pattern
+  created: '2026-12-26'
+  description: Prompt lab - the check passes only for a draft that allows the test command, asks before a push, protects the fixtures and gives its reasons
+  references: [prompt-lab/README.md, prompt-lab/starter/tests/lab.rs, prompt-lab/solution/tests/lab.rs, prompt-lab/solution/draft/settings.json]
+equations:
+  prompt_lab:
+    formula: lab(d) = pass when each of the five steps holds for the draft d, else fail at the step that does not hold
+    domain: d the folder draft with settings.json and WHY.md; no model is called
+    codomain: pass, or the names of the steps that fail
+    invariants:
+    - the starter has no draft and fails all five steps
+    - the solution passes all five steps, with the longer line ends of Windows too
+    - the check knows the forms of the rules that the README of the lab lists; it refuses each other rule and each other key, and says that it knows only these forms
+    - no rule is matched against a command or a path, so the check says nothing about what another rule means
+    - defaultMode is absent, "default" or "manual"
+    - WHY.md has one line for each rule of the draft; the line names exactly this one rule, and three words or more stand behind it; a line that names two rules or none does not count; whether the reason is good, the check cannot say
+    - a list that is a text, and an entry that is empty or no text, are refused with a message, and the check ends
+    - starter and solution are checked by the same file with the same test data
+proof_obligations:
+- id: PT-PRE-001
+  type: precondition
+  property: A draft that misses one point fails at the step for that point
+  formal: missing(d, n) implies n in failed(lab(d))
+  applies_to: prompt_lab
+falsification_tests:
+- id: FALSIFY-PL-001
+  rule: The check of the prompt lab passes for the solution, fails for the starter, and finds each missing point
+  prediction: the solution passes; each of 32 planted faults fails at its step
+  test: cargo test --test contract falsify_pl_001 -- --nocapture
+  if_fails: A learner gets a green check for rules that are too wide or that Claude Code never matches

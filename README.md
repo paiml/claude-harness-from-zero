@@ -101,6 +101,11 @@ Claude cannot finish without one. `make check` runs it too.
 that passes only when you add a gate that refuses it. Read `lab/README.md`. `TEAM-ROLLOUT.md` is the checklist for
 moving the harness to a team.
 
+## Prompt lab
+
+`prompt-lab/` holds a second lab: you write one prompt, Claude Code drafts permission rules from it, and `cargo test`
+says what is missing. Read `prompt-lab/README.md`.
+
 ## Known gaps
 
 - Tags L07 to L12 measure 98.86 percent line coverage, not 100 percent. The one line

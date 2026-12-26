@@ -389,3 +389,305 @@ fn falsify_rf_002_each_refusal_is_counted_once() {
     ];
     faults_are_found(measure_keeps_its_contract, &faults);
 }
+
+/// Runs the check of the prompt lab in `dir` and gives the numbers of the steps that fail. No network, no model.
+fn lab_fails(dir: &Path) -> Vec<u32> {
+    let mut cargo = Command::new(env!("CARGO"));
+    cargo
+        .args(["test", "--offline", "--quiet", "--test", "lab"])
+        .current_dir(dir);
+    cargo.args(["--", "--format", "pretty", "--color", "never"]);
+    cargo.env(
+        "CARGO_TARGET_DIR",
+        concat!(env!("CARGO_TARGET_TMPDIR"), "/prompt-lab"),
+    );
+    // A coverage run measures this repo, not the lab.
+    for name in [
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "LLVM_PROFILE_FILE",
+    ] {
+        cargo.env_remove(name);
+    }
+    let done = cargo.output().unwrap();
+    let out = String::from_utf8(done.stdout).unwrap();
+    assert!(
+        out.contains("running 5 tests"),
+        "the check did not run: {out}"
+    );
+    let failed = |n: &u32| {
+        out.lines()
+            .any(|l| l.starts_with(&format!("test step_{n}_")) && l.ends_with("FAILED"))
+    };
+    let steps: Vec<u32> = (1..=5).filter(failed).collect();
+    assert_eq!(done.status.success(), steps.is_empty(), "{out}");
+    steps
+}
+
+/// contracts/prompt-lab-v1.yaml. Each fault changes one file of the solution.
+#[test]
+fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [
+        "Cargo.toml",
+        "src/lib.rs",
+        "tests/lab.rs",
+        "tests/fixtures/two-tasks.json",
+    ];
+    let draft = ["draft/settings.json", "draft/WHY.md"];
+    for folder in ["src", "tests/fixtures", "draft"] {
+        fs::create_dir_all(dir.path().join(folder)).unwrap();
+    }
+    fs::copy("Cargo.lock", dir.path().join("Cargo.lock")).unwrap();
+    let solution = |name: &str| fs::read_to_string(format!("prompt-lab/solution/{name}")).unwrap();
+    let write = |name: &str, text: &str| fs::write(dir.path().join(name), text).unwrap();
+    for name in files {
+        assert_eq!(
+            solution(name),
+            fs::read_to_string(format!("prompt-lab/starter/{name}")).unwrap(),
+            "{name}"
+        );
+        write(name, &solution(name));
+    }
+    assert!(
+        !Path::new("prompt-lab/starter/draft").exists(),
+        "a draft lies in prompt-lab/starter. Work in a copy of that folder, and take the draft out"
+    );
+    assert_eq!(lab_fails(dir.path()), [1, 2, 3, 4, 5], "the starter");
+    draft.iter().for_each(|name| write(name, &solution(name)));
+    assert!(lab_fails(dir.path()).is_empty(), "the solution");
+    // Git on Windows can store longer line ends. That is no fault.
+    write(files[3], &solution(files[3]).replace('\n', "\r\n"));
+    assert!(lab_fails(dir.path()).is_empty(), "longer line ends");
+    write(files[3], &solution(files[3]));
+
+    let [settings, why] = draft;
+    // The other forms that the check knows pass too.
+    let right = [
+        ("Edit(tests/fixtures/**)", "Edit(./tests/fixtures/**)"),
+        ("Edit(tests/fixtures/**)", "Edit(/tests/fixtures/**)"),
+        ("Edit(tests/fixtures/**)", "Edit(tests/**)"),
+        ("Edit(tests/fixtures/**)", "Edit(**/fixtures/**)"),
+        ("Bash(cargo test *)", "Bash(cargo test:*)"),
+        ("Bash(git push *)", "Bash(git push*)"),
+    ];
+    for (rule, other) in right {
+        for name in draft {
+            write(name, &solution(name).replace(rule, other));
+        }
+        assert!(lab_fails(dir.path()).is_empty(), "{other}");
+    }
+    let good = solution(settings);
+    let more = "\"defaultMode\": \"manual\", \"deny\": [\"Bash(git push --force *)\", ";
+    write(settings, &good.replace("\"deny\": [", more));
+    let force = "- `Bash(git push --force *)`: it rewrites the history of the others.\n";
+    write(why, &(solution(why) + force));
+    assert!(lab_fails(dir.path()).is_empty(), "no force push");
+    // The same rule twice, or in both spellings, is one rule and needs one reason.
+    let force_too = good.replace("\"deny\": [", "\"deny\": [\"Bash(git push --force *)\", ");
+    for rule in ["cargo test", "git push", "git push --force"] {
+        let one = format!("\"Bash({rule} *)\"");
+        for twin in [format!("\"Bash({rule}:*)\""), one.clone()] {
+            write(
+                settings,
+                &force_too.replace(&one, &format!("{one}, {twin}")),
+            );
+            assert!(lab_fails(dir.path()).is_empty(), "{one} and {twin}");
+        }
+    }
+    let schema =
+        "\"$schema\": \"https://json.schemastore.org/claude-code-settings.json\", \"permissions\"";
+    write(settings, &good.replace("\"permissions\"", schema));
+    write(why, &solution(why));
+    assert!(lab_fails(dir.path()).is_empty(), "the name of the schema");
+    write(settings, &good);
+    write(why, &solution(why));
+
+    let whole = solution(why);
+    let headings = "## Runs with no question\n- `Bash(cargo test *)`\n## Asks a person first\n- `Bash(git push *)`\n\
+        ## Nobody may edit\n- `Edit(tests/fixtures/**)`\n## End of the list";
+    let underlined = "Runs without a question\n---\n- `Bash(cargo test *)`\n\nAsks a person first\n---\n- `Bash(git push *)`\n\n\
+        Nobody may change this\n---\n- `Edit(tests/fixtures/**)`\n\nEnd of the list\n---";
+    let next = " - `Bash(cargo test *)`\n - Ask before a push: `Bash(git push *)`\n - Nobody edits test data: `Edit(tests/fixtures/**)`";
+    let nested = "- `Bash(cargo test *)`\n  - `Bash(git push *)`: a person decides that\n  - `Edit(tests/fixtures/**)`: nobody edits the data";
+    let oneline = good.replace('\n', " ");
+    let sentence =
+        "The draft sets `Bash(cargo test *)`, `Bash(git push *)` and `Edit(tests/fixtures/**)`.";
+    let tests = ": tests are safe to repeat, so they run without a question.";
+    let (allow, ask, deny) = ("[\"Bash(cargo", "[\"Bash(git", "[\"Edit(");
+    let faults = [
+        ("no JSON", settings, "{", "", 1),
+        ("empty list", settings, "[\"Bash(git push *)\"]", "[]", 1),
+        ("allow all of cargo", settings, "cargo test *", "cargo *", 2),
+        (
+            "allow git too",
+            settings,
+            allow,
+            "[\"Bash(git *)\", \"Bash(cargo",
+            2,
+        ),
+        (
+            "allow everything",
+            settings,
+            allow,
+            "[\"Bash(:*)\", \"Bash(cargo",
+            2,
+        ),
+        (
+            "edits without a question",
+            settings,
+            "\"allow\"",
+            "\"defaultMode\": \"acceptEdits\", \"allow\"",
+            2,
+        ),
+        (
+            "a key beside permissions",
+            settings,
+            "\"permissions\"",
+            "\"env\": {}, \"permissions\"",
+            2,
+        ),
+        (
+            "a push does not ask",
+            settings,
+            "git push *",
+            "git status *",
+            3,
+        ),
+        (
+            "only the short push asks",
+            settings,
+            "git push *",
+            "git push",
+            3,
+        ),
+        (
+            "cargo test asks",
+            settings,
+            ask,
+            "[\"Bash(cargo test *)\", \"Bash(git",
+            3,
+        ),
+        (
+            "cargo test is denied",
+            settings,
+            deny,
+            "[\"Bash(cargo test *)\", \"Edit(",
+            4,
+        ),
+        (
+            "cargo test with an option is denied",
+            settings,
+            deny,
+            "[\"Bash(cargo test -*)\", \"Edit(",
+            4,
+        ),
+        (
+            "every shell command is denied",
+            settings,
+            deny,
+            "[\"Bash\", \"Edit(",
+            4,
+        ),
+        (
+            "a push is denied",
+            settings,
+            deny,
+            "[\"Bash(git push *)\", \"Edit(",
+            4,
+        ),
+        ("a Write rule", settings, "Edit(", "Write(", 4),
+        (
+            "a Write rule beside it",
+            settings,
+            deny,
+            "[\"Write(tests/fixtures/**)\", \"Edit(",
+            4,
+        ),
+        (
+            "one folder level only",
+            settings,
+            "tests/fixtures/**",
+            "tests/*.json",
+            4,
+        ),
+        (
+            "a path from the top of the disk",
+            settings,
+            "Edit(tests",
+            "Edit(//tests",
+            4,
+        ),
+        ("changed test data", files[3], "ship the course", "done", 4),
+        (
+            "a rule that is not named",
+            settings,
+            deny,
+            "[\"Bash(git push --force *)\", \"Edit(",
+            5,
+        ),
+        (
+            "a rule without a reason",
+            why,
+            "Bash(git push *)",
+            "push",
+            5,
+        ),
+        ("a rule with nothing behind it", why, tests, "", 5),
+        ("headings and no reasons", why, whole.as_str(), headings, 5),
+        ("underlined headings", why, whole.as_str(), underlined, 5),
+        ("the reason of the next rule", why, whole.as_str(), next, 5),
+        (
+            "one sentence for all rules",
+            why,
+            whole.as_str(),
+            sentence,
+            5,
+        ),
+        (
+            "the rules indented under one rule",
+            why,
+            whole.as_str(),
+            nested,
+            5,
+        ),
+        (
+            "the settings on one line",
+            why,
+            whole.as_str(),
+            oneline.as_str(),
+            5,
+        ),
+        ("a reason on the next line", why, ": tests", "\n  tests", 5),
+        (
+            "a list that is a text",
+            settings,
+            "[\"Bash(cargo test *)\"]",
+            "\"Bash(cargo test *)\"",
+            2,
+        ),
+        ("an empty entry", settings, ask, "[\"\", \"Bash(git", 3),
+        (
+            "a rule that is no text",
+            settings,
+            "\"Bash(cargo test *)\"",
+            "{\"rule\": \"Bash(cargo test *)\"}",
+            2,
+        ),
+    ];
+    for (fault, name, from, to, step) in faults {
+        println!("fault planted: {fault}");
+        let good = solution(name);
+        assert!(good.contains(from), "{fault}");
+        write(name, &good.replacen(from, to, 1));
+        let failed = lab_fails(dir.path());
+        assert!(
+            failed.contains(&step),
+            "{fault}: step {step} passes, {failed:?}"
+        );
+        println!("fault refused: {fault}");
+        write(name, &good);
+    }
+}
