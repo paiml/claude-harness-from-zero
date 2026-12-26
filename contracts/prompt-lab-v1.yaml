@@ -27,6 +27,6 @@ proof_obligations:
 falsification_tests:
 - id: FALSIFY-PL-001
   rule: The check of the prompt lab passes for the solution, fails for the starter, and finds each missing point
-  prediction: the solution passes; each of 32 planted faults fails at its step
+  prediction: the solution passes; each of 34 planted faults fails at its step
   test: cargo test --test contract falsify_pl_001 -- --nocapture
   if_fails: A learner gets a green check for rules that are too wide or that Claude Code never matches
