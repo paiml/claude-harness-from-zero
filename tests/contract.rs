@@ -485,6 +485,18 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     let force = "- `Bash(git push --force *)`: it rewrites the history of the others.\n";
     write(why, &(solution(why) + force));
     assert!(lab_fails(dir.path()).is_empty(), "no force push");
+    // The same rule twice, or in both spellings, is one rule and needs one reason.
+    let force_too = good.replace("\"deny\": [", "\"deny\": [\"Bash(git push --force *)\", ");
+    for rule in ["cargo test", "git push", "git push --force"] {
+        let one = format!("\"Bash({rule} *)\"");
+        for twin in [format!("\"Bash({rule}:*)\""), one.clone()] {
+            write(
+                settings,
+                &force_too.replace(&one, &format!("{one}, {twin}")),
+            );
+            assert!(lab_fails(dir.path()).is_empty(), "{one} and {twin}");
+        }
+    }
     let schema =
         "\"$schema\": \"https://json.schemastore.org/claude-code-settings.json\", \"permissions\"";
     write(settings, &good.replace("\"permissions\"", schema));

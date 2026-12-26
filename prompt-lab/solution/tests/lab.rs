@@ -91,7 +91,7 @@ fn step_2_tests_run_without_a_question_and_nothing_else() {
     );
     assert!(
         other.is_empty(),
-        "This check knows only these keys: permissions with allow, ask, deny and defaultMode. Take out {other:?}"
+        "This check knows only these keys: $schema, and permissions with allow, ask, deny and defaultMode. Take out {other:?}"
     );
     let mode = draft["permissions"].get("defaultMode");
     let mode = mode.map_or("\"default\"".to_string(), Value::to_string);
@@ -120,11 +120,14 @@ fn step_5_every_rule_has_its_reason() {
     let why = fs::read_to_string("draft/WHY.md")
         .expect("draft/WHY.md is missing. Did your prompt ask for the reasons?");
     let why = plain(&why.replace("\\*", "*"));
-    let all: Vec<String> = ["allow", "ask", "deny"]
+    let mut all: Vec<String> = ["allow", "ask", "deny"]
         .iter()
         .flat_map(|list| rules(list))
         .map(|r| plain(&r))
         .collect();
+    // The same rule twice, or in both spellings, is one rule.
+    all.sort();
+    all.dedup();
     let words = |text: &str| {
         let words = text.split_whitespace();
         words.filter(|w| w.chars().any(char::is_alphabetic)).count()
