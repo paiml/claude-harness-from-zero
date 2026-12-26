@@ -485,16 +485,24 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     write(why, &(solution(why) + unlike));
     assert!(lab_fails(dir.path()).is_empty(), "no force push");
     write(settings, &good);
+    write(why, &solution(why).replace(": ", "\n\n  "));
+    assert!(lab_fails(dir.path()).is_empty(), "an indented reason");
+    let other = "unlike `Bash(git push *)`, this one never asks";
     write(
         why,
-        &solution(why).replace("- ", "## ").replace(": ", "\n\n"),
+        &solution(why)
+            .replace("nobody edits it", "")
+            .replace("the tests compare against this data, so ", other),
     );
-    assert!(lab_fails(dir.path()).is_empty(), "a reason under a heading");
+    assert!(lab_fails(dir.path()).is_empty(), "a reason names a rule");
     write(why, &solution(why));
 
     let whole = solution(why);
     let headings = "## Runs with no question\n- `Bash(cargo test *)`\n## Asks a person first\n- `Bash(git push *)`\n\
         ## Nobody may edit\n- `Edit(tests/fixtures/**)`\n## End of the list";
+    let underlined = "Runs without a question\n---\n- `Bash(cargo test *)`\n\nAsks a person first\n---\n- `Bash(git push *)`\n\n\
+        Nobody may change this\n---\n- `Edit(tests/fixtures/**)`\n\nEnd of the list\n---";
+    let next = " - `Bash(cargo test *)`\n - Ask before a push: `Bash(git push *)`\n - Nobody edits test data: `Edit(tests/fixtures/**)`";
     let tests = ": tests are safe to repeat, so they run without a question.";
     let (allow, ask, deny) = ("[\"Bash(cargo", "[\"Bash(git", "[\"Edit(");
     let faults = [
@@ -617,6 +625,16 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
         ),
         ("a rule with nothing behind it", why, tests, "", 5),
         ("headings and no reasons", why, whole.as_str(), headings, 5),
+        ("underlined headings", why, whole.as_str(), underlined, 5),
+        ("the reason of the next rule", why, whole.as_str(), next, 5),
+        ("an empty entry", settings, ask, "[\"\", \"Bash(git", 3),
+        (
+            "a rule that is no text",
+            settings,
+            "\"Bash(cargo test *)\"",
+            "{\"rule\": \"Bash(cargo test *)\"}",
+            2,
+        ),
     ];
     for (fault, name, from, to, step) in faults {
         println!("fault planted: {fault}");

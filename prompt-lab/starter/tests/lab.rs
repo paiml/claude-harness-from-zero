@@ -35,9 +35,12 @@ fn rules(list: &str) -> Vec<String> {
     let d = draft();
     let l = d["permissions"][list].as_array().cloned();
     let l = l.unwrap_or_else(|| panic!("permissions.{list} is missing in draft/settings.json"));
-    l.iter()
-        .map(|v| v.as_str().unwrap_or("").to_string())
-        .collect()
+    let text = |v: &Value| {
+        let text = v.as_str().filter(|text| !text.trim().is_empty());
+        text.unwrap_or_else(|| panic!("{list} holds {v}. Each rule is a text in quotes"))
+            .to_string()
+    };
+    l.iter().map(text).collect()
 }
 
 /// A colon before the star is the older way to write the same rule.
@@ -84,9 +87,10 @@ fn step_2_tests_run_without_a_question_and_nothing_else() {
         "This check knows only these keys: permissions with allow, ask, deny and defaultMode. Take out {other:?}"
     );
     let mode = draft["permissions"].get("defaultMode");
+    let mode = mode.map_or("\"default\"".to_string(), Value::to_string);
     assert!(
-        mode.is_none_or(|m| m == "default" || m == "manual"),
-        "defaultMode is {mode:?}. This check knows only \"default\" and \"manual\", which is the same mode"
+        ["\"default\"", "\"manual\""].contains(&mode.as_str()),
+        "defaultMode is {mode}. This check knows only \"default\" and \"manual\", which is the same mode"
     );
 }
 
@@ -114,34 +118,27 @@ fn step_5_every_rule_has_its_reason() {
         .flat_map(|list| rules(list))
         .map(|r| plain(&r))
         .collect();
-    // The reason stands behind the name of the rule or under it. It ends at the next rule. Words of a heading do not count.
-    let mut named: Vec<(&String, usize)> = vec![];
-    for line in why.lines() {
-        let mut at = 0;
-        loop {
-            let rest = &line[at..];
-            let next = all.iter().filter_map(|r| Some((rest.find(r.as_str())?, r)));
-            let next = next.min();
-            let text = &rest[..next.map_or(rest.len(), |(start, _)| start)];
-            let words = text.split_whitespace();
-            let words = words.filter(|w| w.chars().any(char::is_alphabetic)).count();
-            if let (Some((_, count)), false) =
-                (named.last_mut(), line.trim_start().starts_with('#'))
-            {
-                *count += words;
-            }
-            let Some((start, rule)) = next else { break };
-            named.push((rule, 0));
-            at += start + rule.len();
-        }
-    }
+    let lines: Vec<&str> = why.lines().collect();
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    // The names of the rules are no words of a reason.
+    let words = |line: &str| {
+        let line = all.iter().fold(line.to_string(), |l, r| l.replace(r, " "));
+        let words = line.split_whitespace();
+        words.filter(|w| w.chars().any(char::is_alphabetic)).count()
+    };
     for rule in &all {
-        let words = named.iter().filter(|(r, _)| *r == rule).map(|(_, n)| *n);
-        let words = words.max();
-        assert!(words.is_some(), "draft/WHY.md does not name {rule}");
+        let named = (0..lines.len()).filter(|n| lines[*n].contains(rule.as_str()));
+        // The reason stands on the line that names the rule, or on lines under it that are indented more.
+        let reason = named.map(|n| {
+            let more = |l: &&&str| l.trim().is_empty() || indent(l) > indent(lines[n]);
+            let under = lines[n + 1..].iter().take_while(more);
+            words(lines[n]) + under.map(|l| words(l)).sum::<usize>()
+        });
+        let most = reason.max();
+        assert!(most.is_some(), "draft/WHY.md does not name {rule}");
         assert!(
-            words >= Some(3),
-            "draft/WHY.md has fewer than three words behind or under {rule}"
+            most >= Some(3),
+            "draft/WHY.md has fewer than three words for {rule}. Write them on the line of the rule, or indented under it"
         );
     }
 }

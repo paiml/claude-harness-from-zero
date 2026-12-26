@@ -54,7 +54,7 @@ The check looks at the two files, not at your prompt. To keep it small, it knows
 | `ask` | `Bash(git push *)` or `Bash(git push*)`, and nothing else |
 | `deny` | one or more of `Edit(tests/fixtures/**)`, `Edit(/tests/fixtures/**)`, `Edit(tests/**)`, `Edit(**/fixtures/**)`. `Bash(git push --force *)` may stand beside them. |
 | `defaultMode` | absent, `"default"` or `"manual"` (both names mean the same mode) |
-| `WHY.md` | each rule by its name, and three words or more behind it or under it. Words in a heading do not count. |
+| `WHY.md` | each rule by its name, and three words or more for it. They stand on the line that names the rule, or on lines under it that are indented more. The name of a rule is not a word. |
 
 `:*` at the end of a rule is read like ` *`. Every other rule or key is refused with the words "This check knows only". That does not mean that the rule is wrong. It means that this small check cannot judge it.
 
