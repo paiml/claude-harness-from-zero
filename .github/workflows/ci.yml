@@ -1,6 +1,6 @@
 # The merge gate. Branch protection requires the status named `gate`.
 # It runs `make gate`: fmt, clippy, every test (the lab check's own falsification
-# tests included), the contract receipt, pmat comply, and 100 percent line coverage.
+# tests included), the contract receipt, bashrs, pmat comply, and 100 percent line coverage.
 name: CI
 
 on:
@@ -11,25 +11,34 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the older run. On main each commit keeps its own run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   gate:
     name: gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: no keys in the files
+        run: sh scripts/no-secrets.sh
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.100.1
           components: rustfmt, clippy, llvm-tools-preview
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2
         with:
-          tool: cargo-llvm-cov
-      - name: install pmat and pv (exact versions)
+          tool: cargo-llvm-cov@0.6.21
+      - name: install pmat, pv and bashrs (exact versions)
         run: |
           cargo install --locked pmat --version 3.46.0
           cargo install --locked aprender-contracts-cli --version 0.75.4
-      - name: jq is present (the lab check needs it)
+          cargo install --locked bashrs --version 8.1.0
+      - name: jq is present (the lab check and the shell check need it)
         run: jq --version
       - name: make gate
         run: make gate

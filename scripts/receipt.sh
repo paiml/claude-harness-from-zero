@@ -25,6 +25,7 @@ cargo test --quiet --test contract > /dev/null || { echo "receipt: contract test
 
 # Green is not enough: a test that is switched off is green too. So each named test is run alone. It must say "ok", and
 # it must refuse as many planted faults as its entry in the contract states with "each of N planted faults".
+checked=0
 for c in "$contracts"/*.yaml; do
   stated=0
   for id in $(sed -n 's/^- id: FALSIFY-\([A-Z0-9-]*\)$/\1/p' "$c"); do
@@ -38,5 +39,6 @@ for c in "$contracts"/*.yaml; do
     stated=$((stated + ${want:-0}))
   done
   [ "$stated" -gt 0 ] || { echo "receipt: $c states no planted fault" >&2; exit 1; }
+  checked=$((checked + 1))
 done
-echo "RECEIPT OK: $(ls "$contracts"/*.yaml | wc -l | tr -d ' ') contract(s) valid, every falsification test present and green"
+echo "RECEIPT OK: $checked contract(s) valid, every falsification test present and green"

@@ -63,7 +63,8 @@ A caution for your own harness: a Stop hook that can never be satisfied loops fo
 
 ## Coverage gate (L07)
 
-`make gate` runs `make check`, then `scripts/coverage-gate.sh`: `pmat comply check` must pass and line coverage must be
+`make gate` runs `make check`, then `scripts/shell-lint.sh`: [bashrs](https://github.com/paiml/bashrs) reads every shell file,
+an error is red, and warnings are counted. Then comes `scripts/coverage-gate.sh`: `pmat comply check` must pass and line coverage must be
 exactly 100 percent. [pmat](https://github.com/paiml/paiml-mcp-agent-toolkit) is the quality toolkit that grades the code
 (`pmat comply`, `pmat query --coverage-gaps`). A gate that can say no is the point: the gate script itself is tested in
 `tests/gate.rs`, including the failing case.
