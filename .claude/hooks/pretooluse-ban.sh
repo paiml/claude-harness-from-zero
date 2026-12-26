@@ -22,9 +22,9 @@ case $input in *'"command"'*) ;; *) blind "the call" ;; esac
 plain=$(printf '%s\n' "$input" | LC_ALL=C sed -e 's/--force-[a-z-]*//g' -e 's/||/;/g')
 
 # The text without quotes, and each simple command on a line of its own. A line with | in front reads from a pipe.
-# The | in "zsh|bash" and in s|a|b| is no pipe: a quote or another | follows its word.
-commands=$(printf '%s\n' "$input" | LC_ALL=C sed -e 's/"[,}]/;/g' -e 's/\\\\\\n//g' -e 's/\\\\//g' -e 's/||/;/g' \
-  -e 's/|&/| /g' -e 's/| *\\[nr]/| /g' -e 's/\\[nr]/;/g' -e 's/\\t/ /g' -e 's/[0-9]*>&[0-9]*/ /g' \
+# The | in "zsh|bash" and in s|a|b| is no pipe: a quote or another | follows its word. In YAML, "run: |" is none either.
+commands=$(printf '%s\n' "$input" | LC_ALL=C sed -e 's/"[,}]/;/g' -e 's/\\\\\\n//g' -e 's/\\\\//g' -e 's/\\t/ /g' -e 's/||/;/g' \
+  -e 's/|&/| /g' -e 's/\(\\n *-\) *|/\1:|/g' -e 's/\([^: ] *\)| *\(\\[nr] *\)\{1,\}/\1| /g' -e 's/\\[nr]/;/g' -e 's/[0-9]*>&[0-9]*/ /g' \
   -e 's/|\([^ |]\{1,\}\)|\([^ ]\)/_\1_\2/g' -e 's/|\([^ |"'\'']\{1,\}\\*["'\'']\)/_\1/g' \
   -e 's/["'\''\\]//g' -e 's/[][{}<>]/ /g' | tr ';&()`' '\n\n\n\n\n' | sed 's/|/\n| /g')
 

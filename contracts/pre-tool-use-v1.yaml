@@ -17,7 +17,7 @@ equations:
     - a refusal names the line on stderr and adds one line to .claude/refusals.log
     - an allowed command prints nothing and leaves the log as it is
     - a call without a command and a list that cannot be read are refused
-    - a pipe sign without a blank is no pipe, if a quote follows its word, or another pipe sign with no blank behind it
+    - a pipe sign without a blank is no pipe, if a quote follows its word, or another pipe sign with no blank behind it; in YAML, a pipe sign at the end of a key or of a list item is none either
     - the hook stops the plain spellings of the listed commands; it is a guard rail and not a sandbox, so other spellings can pass, and the permission rules and the sandbox are the real limit
 proof_obligations:
 - id: PT-PRE-001
@@ -33,6 +33,6 @@ falsification_tests:
   if_fails: The agent can force-push or delete, nobody sees that it tried, or normal work is held up
 - id: FALSIFY-PT-002
   rule: Another order or another spelling of the same options is refused too, and a command that only looks alike passes
-  prediction: the hook of this repo keeps the rule; each of 36 planted faults breaks it
+  prediction: the hook of this repo keeps the rule; each of 39 planted faults breaks it
   test: cargo test --test contract falsify_pt_002 -- --nocapture
   if_fails: A force push with the option at the end goes through, or a harmless checksum is held up
