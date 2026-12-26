@@ -411,7 +411,8 @@ fn lab_fails(dir: &Path) -> Vec<u32> {
     ] {
         cargo.env_remove(name);
     }
-    let out = String::from_utf8(cargo.output().unwrap().stdout).unwrap();
+    let done = cargo.output().unwrap();
+    let out = String::from_utf8(done.stdout).unwrap();
     assert!(
         out.contains("running 5 tests"),
         "the check did not run: {out}"
@@ -420,7 +421,9 @@ fn lab_fails(dir: &Path) -> Vec<u32> {
         out.lines()
             .any(|l| l.starts_with(&format!("test step_{n}_")) && l.ends_with("FAILED"))
     };
-    (1..=5).filter(failed).collect()
+    let steps: Vec<u32> = (1..=5).filter(failed).collect();
+    assert_eq!(done.status.success(), steps.is_empty(), "{out}");
+    steps
 }
 
 /// contracts/prompt-lab-v1.yaml. Each fault changes one file of the solution.
@@ -448,7 +451,10 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
         );
         write(name, &solution(name));
     }
-    assert!(!Path::new("prompt-lab/starter/draft").exists());
+    assert!(
+        !Path::new("prompt-lab/starter/draft").exists(),
+        "a draft lies in prompt-lab/starter. Work in a copy of that folder, and take the draft out"
+    );
     assert_eq!(lab_fails(dir.path()), [1, 2, 3, 4, 5], "the starter");
     draft.iter().for_each(|name| write(name, &solution(name)));
     assert!(lab_fails(dir.path()).is_empty(), "the solution");
@@ -458,6 +464,36 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
     write(files[3], &solution(files[3]));
 
     let [settings, why] = draft;
+    // Other right answers pass too.
+    let deny = "Edit(tests/fixtures/**)";
+    let right = [
+        ("all of tests is protected", "Edit(tests/**)"),
+        ("the folder at any depth", "Edit(**/tests/fixtures/**)"),
+        ("the folder alone", "Edit(tests/fixtures/)"),
+    ];
+    for (answer, rule) in right {
+        for name in draft {
+            write(name, &solution(name).replace(deny, rule));
+        }
+        assert!(lab_fails(dir.path()).is_empty(), "{answer}");
+    }
+    let good = solution(settings);
+    write(
+        settings,
+        &good.replace("\"deny\": [", "\"deny\": [\"Bash(git push --force *)\", "),
+    );
+    let push = "- `Bash(git push --force *)`: a rewrite of the history hurts others.\n";
+    write(why, &(solution(why) + push));
+    assert!(lab_fails(dir.path()).is_empty(), "no force push");
+    write(settings, &good.replace("git push *", "git push*"));
+    write(why, &solution(why).replace("git push *", "git push*"));
+    assert!(lab_fails(dir.path()).is_empty(), "no blank before the star");
+    write(settings, &good);
+    let reason = "an Edit(path) rule works, and unlike Bash(git push *) it never asks";
+    write(why, &solution(why).replace("nobody edits it", reason));
+    assert!(lab_fails(dir.path()).is_empty(), "a reason names a rule");
+    write(why, &solution(why));
+
     let faults = [
         ("no JSON", settings, "{", "", 1),
         ("empty list", settings, "[\"Bash(git push *)\"]", "[]", 1),
@@ -497,6 +533,48 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
             "git status *",
             3,
         ),
+        (
+            "cargo test is denied",
+            settings,
+            "[\"Edit(",
+            "[\"Bash(cargo *)\", \"Edit(",
+            2,
+        ),
+        (
+            "cargo test asks",
+            settings,
+            "[\"Bash(git",
+            "[\"Bash(cargo test *)\", \"Bash(git",
+            2,
+        ),
+        (
+            "every shell command is denied",
+            settings,
+            "[\"Edit(",
+            "[\"Bash\", \"Edit(",
+            2,
+        ),
+        (
+            "edits without a question",
+            settings,
+            "\"allow\"",
+            "\"defaultMode\": \"acceptEdits\", \"allow\"",
+            2,
+        ),
+        (
+            "a push is denied",
+            settings,
+            "[\"Edit(",
+            "[\"Bash(git push *)\", \"Edit(",
+            3,
+        ),
+        (
+            "only the short push asks",
+            settings,
+            "git push *",
+            "git push",
+            3,
+        ),
         ("a Write rule", settings, "Edit(", "Write(", 4),
         (
             "a Write rule beside it",
@@ -514,6 +592,13 @@ fn falsify_pl_001_the_prompt_lab_finds_each_missing_point() {
             4,
         ),
         ("changed test data", files[3], "ship the course", "done", 4),
+        (
+            "a rule that is not named",
+            settings,
+            "[\"Edit(",
+            "[\"Bash\", \"Edit(",
+            5,
+        ),
         (
             "a rule without a reason",
             why,

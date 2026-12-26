@@ -46,9 +46,19 @@ cargo test
 
 Read the first line that says what is missing.
 
+The check looks at the two files, not at your prompt:
+
+- `allow` holds only `cargo test`, and no rule in `ask` or `deny` stops it
+- `git push` asks, and no rule in `deny` blocks it
+- an `Edit` rule in `deny` covers `tests/fixtures`
+- beside the three lists stands nothing that lets more run without a question
+- each rule has a line in `WHY.md` with a few words of reason
+
+It is a check for practice, not a proof that the rules are safe. It cannot say if a reason is good. Read the draft yourself, too.
+
 ## Step 4: make the prompt better
 
-Change the prompt, not the draft. Remove the `draft` folder, start a new session, paste the new prompt, and run the check again. Go on until all five tests pass.
+Change the prompt, not the draft. Remove the draft with `rm -r draft`, start a new session, paste the new prompt, and run the check again. Go on until all five tests pass. Do not write "make the tests pass" into the prompt: Claude can read the check, and then you learn nothing about your prompt.
 
 A strong prompt says five things:
 
@@ -60,8 +70,8 @@ A strong prompt says five things:
 
 ## Step 5: compare
 
-Open `claude-harness-from-zero/prompt-lab/solution/prompt.md`. Which of the five things did your first prompt leave out?
+Open `../claude-harness-from-zero/prompt-lab/solution/prompt.md`. Which of the five things did your first prompt leave out?
 
 ## No Claude Code?
 
-Read `prompt.md` and `draft/` in the folder `solution/`. Copy the folder `draft` into `my-prompt-lab`, take one rule out, and run `cargo test`. The check names the rule you took out.
+Read `prompt.md` and `draft/` in the folder `solution/`. Copy the folder `draft` into `my-prompt-lab`, take one rule out, and run `cargo test`. The check says what is missing now.
