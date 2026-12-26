@@ -49,24 +49,41 @@ commands=$(printf '%s\n' "$input" | LC_ALL=C awk '
     }
     if (!end) exit 1
 
-    # The lines between cat <<"EOF" and EOF are text, but not in a comment and not when a shell gets them.
-    while (match(c, /cat <<-?[ \t]*["\047]EOF["\047]/)) {
-      start = substr(c, 1, RSTART - 1); rest = substr(c, RSTART + RLENGTH)
-      if (start ~ /((-[a-z]*c|eval)[ \t]*"?\$\(|[ \t\n]#[^\n]*|^#[^\n]*)$/ || !match(rest, /\n[ \t]*EOF/)) break
-      c = start "cat " substr(rest, 1, index(rest, "\n") - 1) substr(rest, RSTART + RLENGTH)
+    # The lines between <<"EOF" and EOF count as commands, unless git or gh gets them as a message:
+    # -m "$(cat <<"EOF"  or  -F - <<"EOF". So each one is looked at with the end of the text before it.
+    says = "^[ \t(]*([A-Za-z_]+=[^ \t]*[ \t]+)*(git|gh)[ \t]"
+    out = ""
+    while (match(c, /(cat )?<<-?[ \t]*["\047]EOF["\047]/)) {
+      out = out substr(c, 1, RSTART - 1)
+      word = substr(c, RSTART, RLENGTH)
+      rest = substr(c, RSTART + RLENGTH)
+      line = substr(out, length(out) > 2000 ? length(out) - 2000 : 1)
+      gsub(/"[^"]*"|\047[^\047]*\047/, "", line)       # the # in "close #12" starts no comment
+      sub(/^.*[\n;&|]/, "", line)
+      message = (word ~ /^cat/) ? "[ \t](-[A-Za-z]*[mb]|--(message|body|notes))[ \t=]*\"?[$][(]$" : "[ \t](-F|--(body-|notes-)?file)[ \t=]*-[ \t]*$"
+      if (line ~ says && line !~ /[ \t]#/ && line ~ message && match(rest, /\n[ \t]*EOF/)) {
+        word = "cat " substr(rest, 1, index(rest, "\n") - 1)
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+      out = out word
+      c = rest
     }
-    # Now sign by sign as the shell reads it: a \ with its sign, a text in quotes, or a comment.
-    rest = "\n" c; c = ""
-    while (match(rest, /\\.|"([^"\\]|\\.)*"|\047[^\047]*\047|[ \t\n;&|()]#[^\n]*/)) {
-      c = c substr(rest, 1, RSTART - 1)
+    # Now sign by sign as the shell reads it: a \ with its sign, a text in quotes, or a comment up to the next special sign.
+    rest = "\n" out c; c = line = ""
+    while (match(rest, /\\.|"([^"\\]|\\.)*"|\047[^\047]*\047|[ \t\n;&|()]#[^"\047`$\\;&|\n]*/)) {
+      word = substr(rest, 1, RSTART - 1)
+      c = c word
+      if (word ~ /[\n;&|()]/) { line = word; sub(/^.*[\n;&|()]/, "", line) }
+      else if (length(line) < 200) line = line word    # line is the start of this command
       word = substr(rest, RSTART, RLENGTH)
       rest = substr(rest, RSTART + RLENGTH)
       before = substr(c, length(c) > 20 ? length(c) - 20 : 1)
       runs = word ~ /^".*(\$\(|`)/
       if (word ~ /^\\/) word = (word == "\\\n") ? "" : (word ~ /[A-Za-z0-9-]/) ? substr(word, 2) : "_"
-      else if (word !~ /^["\047]/) word = substr(word, 1, 1)
-      else if (!runs && before ~ /[ \t](-[abd-z]*m|--message)[ \t=]*$/) word = "text"      # -m "...": a message
-      else if (!runs && before !~ /[ \t](-[a-z]*c|eval)[ \t]*$/) {                         # "a|b" is no pipe
+      else if (word !~ /^["\047]/) { word = substr(word, 1, 1); if (word !~ /[ \t]/) line = "" }
+      else if (!runs && line ~ says && before ~ /[ \t](-[A-Za-z]*[mbt]|--(message|body|title|notes))[ \t=]*$/) word = "text"
+      else if (!runs && before !~ /[ \t\n;&|()]eval([ \t]+--)?[ \t]*$/ && \
+               !(line ~ /(^|[ \t\/])(ba|da|k|z)?sh[ \t]/ && before ~ /[ \t]-[a-z]*c[a-z]*([ \t]+--)?[ \t]*$/)) { # "a|b" is no pipe
         gsub(/\|/, "\001", word); gsub(/\001[ \t]/, "| ", word); gsub(/\001/, "_", word)
       }
       c = c word
@@ -80,7 +97,7 @@ commands=$(printf '%s\n' "$input" | LC_ALL=C awk '
       c = substr(c, 1, RSTART - 1) "x" substr(c, RSTART + RLENGTH) "\n" inner
     }
     gsub(/\|\||[;()`]/, "\n", c)
-    # A line with | in front reads from a pipe. sudo and env before the command are left out, with their options.
+    # A line with | in front reads from a pipe. sudo and env before the command are left out, with their short options.
     gsub(/\|&?[ \t\n]*(([^ \t\n]*\/)?(sudo|env)[ \t]+((-([A-Za-z]*[CTUgprtu][ \t]+)?[^ \t\n]+|[A-Za-z_]+=[^ \t\n]*)[ \t]+)*)*/, "\n| ", c)
     gsub(/&/, "\n", c)
     print c
@@ -114,7 +131,7 @@ is_banned_by() {
       for (at = 1; at <= NF; at++) {
         for (i = at < names ? names + 2 : 1; i <= names; i++) {
           word = $(at - names + i)
-          if (word != want[i]) sub(/^.*[\/=]/, "", word)      # /bin/rm is rm, --exec=rm too
+          if (word != want[i]) sub(/^.*[\/=!]/, "", word)     # /bin/rm is rm, --exec=rm and !rm too
           if (word != want[i]) i = names + 1
         }
         if (names && i == names + 1) open = 1

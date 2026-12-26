@@ -12,12 +12,14 @@ equations:
     invariants:
     - a line that is one name matches as plain text, inside a word too; else names and options match as whole words, so "| sh" does not match "| sha256sum"
     - the options of a line match in any place behind the names, joined or apart, short or long, and --force-with-lease is not --force
-    - quotes, a backslash and the path of a program do not hide a command, and the text of a message is not a command; a comment is none either
+    - quotes, a backslash and the path of a program do not hide a command, and the text of a message for git or gh is not a command; a comment is none either
+    - the lines of a here-document count as commands, because a shell may get them; only a message for git or gh does not count
     - a line that bans git push --force or git push -f matches a refspec with a plus sign too, because the plus sign forces
     - a refusal names the line on stderr and adds one line to .claude/refusals.log
     - an allowed command prints nothing and leaves the log as it is
     - a call or a list that cannot be read is refused, and so is a call of more than 100000 signs, because a hook that runs too long blocks nothing
-    - a pipe sign inside quotes is no pipe, if no blank follows it and no shell gets the text
+    - a pipe sign inside quotes is no pipe, if no blank follows it and the text does not stand behind eval or the -c of a shell
+    - the hook stops the plain spellings of the listed commands; it is a guard rail and not a sandbox, so other spellings can pass, and the permission rules and the sandbox are the real limit
 proof_obligations:
 - id: PT-PRE-001
   type: precondition
@@ -32,6 +34,6 @@ falsification_tests:
   if_fails: The agent can force-push or delete, nobody sees that it tried, or normal work is held up
 - id: FALSIFY-PT-002
   rule: Another order or another spelling of the same options is refused too, and a command that only looks alike passes
-  prediction: the hook of this repo keeps the rule; each of 30 planted faults breaks it
+  prediction: the hook of this repo keeps the rule; each of 35 planted faults breaks it
   test: cargo test --test contract falsify_pt_002 -- --nocapture
   if_fails: A force push with the option at the end goes through, or a harmless checksum is held up

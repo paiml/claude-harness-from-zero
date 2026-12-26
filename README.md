@@ -52,9 +52,10 @@ Run the checks with `make check`.
 
 Permissions are polite requests; a hook is a gate. `.claude/hooks/pretooluse-ban.sh` runs before every Bash tool call,
 reads the call as JSON on stdin and exits 2 when a line of `.claude/hooks/banned.txt` matches the command
-(force-push, `--no-verify`, `rm -rf`, pipe-to-shell ...). The options count in any order. It is a list, not a
-wall: a script, a variable or `git -C . push --force` gets round it. It also refuses some harmless commands that only
-name a banned text. Exit 2 blocks the call and the message goes back to Claude.
+(force-push, `--no-verify`, `rm -rf`, pipe-to-shell ...). The options count in any order. The hook stops the plain
+spellings of the listed commands. It is a guard rail, not a sandbox: a script, a variable or `git -C . push --force`
+gets round it, and the permission rules and the sandbox are the real limit. It also refuses some harmless commands that
+only name a banned text. Exit 2 blocks the call and the message goes back to Claude.
 Each refusal is also appended to `.claude/refusals.log`. The test `tests/hook_pretooluse.rs` proves the refusal.
 
 ## Stop hook (L06)
