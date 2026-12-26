@@ -1,0 +1,6 @@
+{
+  "tasks": [
+    { "id": 1, "text": "write the harness", "done": true },
+    { "id": 2, "text": "ship the course", "done": false }
+  ]
+}
